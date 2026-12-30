@@ -1,6 +1,6 @@
 li {
 	display: grid;
-	grid-template-columns: 1fr auto;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	gap: 0.25rem;
 	align-items: start;
 	margin-block-end: 0.25rem;

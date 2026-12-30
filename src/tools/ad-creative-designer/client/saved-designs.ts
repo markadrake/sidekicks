@@ -15,7 +15,7 @@ export class SavedDesigns extends HTMLElement {
 			...designs.map(({ id, title, description, platform, ratio }) => {
 				const send = (name: string) => () =>
 					this.dispatchEvent(new CustomEvent(name, { detail: { id, title } }));
-				const open = button(title, `Open a copy of ${title}`, send("open"));
+				const open = button(title, `Open ${title}`, send("open"));
 				for (const text of [
 					description,
 					`${platforms[platform].label} ${ratio}`,
@@ -24,7 +24,11 @@ export class SavedDesigns extends HTMLElement {
 						open.appendChild(document.createElement("small")).textContent =
 							text;
 				const item = document.createElement("li");
-				item.append(open, button("✕", `Delete ${title}`, send("delete")));
+				item.append(
+					open,
+					button("Duplicate", `Open a copy of ${title}`, send("duplicate")),
+					button("✕", `Delete ${title}`, send("delete")),
+				);
 				return item;
 			}),
 		);

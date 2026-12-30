@@ -213,7 +213,10 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#remove(new Set([id])),
 		);
 		this.#listen<{ id: string }>(this.#saved, "open", ({ id }) =>
-			this.#attempt(() => this.#openCopy(id)),
+			this.#attempt(() => this.#open(id)),
+		);
+		this.#listen<{ id: string }>(this.#saved, "duplicate", ({ id }) =>
+			this.#attempt(() => this.#open(id, true)),
 		);
 		this.#listen<{ id: string; title: string }>(
 			this.#saved,
@@ -613,7 +616,7 @@ class AdCreativeDesigner extends HTMLElement {
 		await this.#list();
 	}
 
-	async #openCopy(savedId: string): Promise<void> {
+	async #open(savedId: string, asCopy = false): Promise<void> {
 		if (!this.#mayDiscard()) return;
 		const { id, ...design } = await api.getDesign(savedId);
 		for (const { layers } of design.images) {
@@ -624,8 +627,13 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#sources.set(layer.imageId, `data:${mediaType};base64,${data}`);
 			}
 		}
-		this.#start({ ...design, title: `${design.title} copy` });
-		this.#say(`Opened a copy of ${design.title}`);
+		if (asCopy) {
+			this.#start({ ...design, title: `${design.title} copy` });
+			this.#say(`Opened a copy of ${design.title}`);
+		} else {
+			this.#start({ ...design, id });
+			this.#say(`Opened ${design.title}`);
+		}
 	}
 
 	async #delete(id: string, title: string): Promise<void> {
