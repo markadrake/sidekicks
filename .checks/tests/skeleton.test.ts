@@ -34,10 +34,27 @@ test("home page and shared assets (needs `npm run build`)", async () => {
 		["/shared/tokens.css", "text/css"],
 		["/shared/site-header.css", "text/css"],
 		["/shared/site-header.js", "text/javascript"],
+		["/shared/tool-menu.css", "text/css"],
+		["/shared/tool-menu.js", "text/javascript"],
+		["/shared/generated/icons.js", "text/javascript"],
 	]) {
 		const response = await fetch(base + path);
 		assert.equal(response.status, 200, path);
 		assert.ok(response.headers.get("content-type")!.startsWith(type!), path);
+	}
+});
+
+test("a tool page is served before the tool has an API", async () => {
+	const app = await createApp();
+	await once(app.listen(0, "127.0.0.1"), "listening");
+	try {
+		const { port } = app.address() as AddressInfo;
+		const response = await fetch(`http://127.0.0.1:${port}/social-image-post/`);
+		assert.equal(response.status, 200);
+		assert.match(await response.text(), /<tool-menu>/);
+	} finally {
+		app.closeAllConnections();
+		app.close();
 	}
 });
 

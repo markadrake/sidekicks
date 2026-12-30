@@ -21,7 +21,9 @@
 	"dependencies": {
 		"@modelcontextprotocol/node": "^2.1.3",
 		"@modelcontextprotocol/server": "^2.6.0",
-		"openapi-backend": "^5.26.1"
+		"lucide": "^1.96.0",
+		"openapi-backend": "^5.26.1",
+		"thesvg": "^4.1.11"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",

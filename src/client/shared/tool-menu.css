@@ -1,0 +1,48 @@
+:host {
+	position: fixed;
+	inset-block-end: var(--space-m);
+	inset-inline: 0;
+	z-index: 2147483647;
+	display: grid;
+	justify-content: center;
+	pointer-events: none;
+}
+
+nav {
+	pointer-events: auto;
+	background: var(--colour-surface);
+	color: var(--colour-text);
+	border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+	border-radius: var(--space-m);
+
+	& ul {
+		display: flex;
+		gap: var(--space-s);
+		margin: 0;
+		padding: var(--space-s);
+		list-style: none;
+	}
+
+	& a {
+		display: block;
+		padding: var(--space-s);
+		border-radius: var(--space-s);
+		color: inherit;
+
+		&[aria-current="page"] {
+			background: var(--colour-accent);
+			color: var(--colour-on-accent);
+		}
+	}
+
+	& svg {
+		display: block;
+		inline-size: 1.5rem;
+		block-size: 1.5rem;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+}
