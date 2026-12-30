@@ -34,7 +34,7 @@ export async function createApp(
 		tools.flatMap((tool) => tool.operations),
 		MAX_BODY,
 	);
-	const serveStatic = await staticFiles(toolsDir, [...byName.keys()]);
+	const serveStatic = await staticFiles(toolsDir);
 	const hostAllowed = localhostHostValidation();
 	const originAllowed = localhostOriginValidation();
 

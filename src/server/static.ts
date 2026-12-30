@@ -24,7 +24,7 @@ export function sendJson(
 	res.end(JSON.stringify(body));
 }
 
-export async function staticFiles(toolsDir: string, toolNames: string[]) {
+export async function staticFiles(toolsDir: string) {
 	const files = new Map<string, string>();
 	async function mount(url: string, dir: string, extensions: string[]) {
 		const names = await readdir(dir, { recursive: true }).catch((cause) => {
@@ -38,7 +38,13 @@ export async function staticFiles(toolsDir: string, toolNames: string[]) {
 	}
 	await mount("/", join(root, "src/client"), [".html", ".css"]);
 	await mount("/", join(root, "dist/client"), [".js"]);
-	for (const name of toolNames) {
+	const entries = await readdir(toolsDir, { withFileTypes: true }).catch(
+		(cause) => {
+			if (cause.code === "ENOENT") return [];
+			throw cause;
+		},
+	);
+	for (const { name } of entries.filter((entry) => entry.isDirectory())) {
 		await mount(`/${name}/`, join(toolsDir, name, "client"), [".html", ".css"]);
 		await mount(`/${name}/`, join(root, "dist/tools", name, "client"), [".js"]);
 	}
