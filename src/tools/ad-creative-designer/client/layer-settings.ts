@@ -409,7 +409,13 @@ export class LayerSettings extends HTMLElement {
 	#focalPoint(layer: ImageLayer): HTMLElement {
 		const picker = document.createElement("focal-point") as FocalPoint;
 		picker.addEventListener("edit", () => this.#edited());
-		this.#syncs.push(() => picker.show(layer, this.sourceOf(layer)));
+		this.#syncs.push(() =>
+			picker.show(
+				layer,
+				this.sourceOf(layer),
+				layer.height ?? this.heightOf(layer),
+			),
+		);
 		return picker;
 	}
 
