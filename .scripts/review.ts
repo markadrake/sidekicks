@@ -1,4 +1,4 @@
-import { type SpawnSyncOptions, spawnSync } from "node:child_process";
+import { type SpawnSyncOptions, spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdtempSync,
@@ -50,10 +50,11 @@ const root = dirname(
 );
 
 let command: unknown;
+let stream: unknown;
 try {
-	command = JSON.parse(
+	({ command, stream } = JSON.parse(
 		readFileSync(join(root, "reviewer.json"), "utf8"),
-	).command;
+	));
 } catch {
 	fail("Could not read reviewer.json");
 }
@@ -65,6 +66,8 @@ if (
 	fail(
 		"reviewer.json needs a command array of strings with {prompt_file} exactly once",
 	);
+if (stream !== undefined && stream !== "grok")
+	fail('reviewer.json stream must be "grok" or absent');
 
 const waiting: PullRequest[] = JSON.parse(
 	run("gh", [
@@ -139,10 +142,92 @@ End your report with one final line that is exactly "VERDICT: READY" or exactly 
 const [program, ...args] = command.map((part) =>
 	part.replace("{prompt_file}", promptFile),
 );
-const report = run(program, args, {
-	cwd: folder,
-	timeout: 45 * 60 * 1000,
-	killSignal: "SIGKILL",
+console.log(`Reviewing #${number}: ${pr.title} (round ${round})`);
+
+const started = Date.now();
+let text = "";
+let thinking = false;
+
+function progress(what: string) {
+	const seconds = Math.floor((Date.now() - started) / 1000);
+	const rest = String(seconds % 60).padStart(2, "0");
+	console.log(`[${Math.floor(seconds / 60)}:${rest}] ${what}`);
+}
+
+function describe(tool: string, input: Record<string, unknown> = {}) {
+	const value = [
+		"command",
+		"target_file",
+		"pattern",
+		"target_directory",
+		"url",
+		"query",
+	]
+		.map((key) => input[key])
+		.find((item) => typeof item === "string" && item !== "");
+	if (typeof value !== "string") return tool;
+	const inside = value.startsWith(`${folder}/`)
+		? value.slice(folder.length + 1)
+		: value;
+	return `${tool} ${inside.replace(/\s+/g, " ").slice(0, 100)}`;
+}
+
+function read(line: string) {
+	let event: {
+		type?: unknown;
+		data?: unknown;
+		toolName?: string;
+		rawInput?: Record<string, unknown>;
+	} | null;
+	try {
+		event = JSON.parse(line);
+	} catch {
+		return;
+	}
+	if (event?.type === "text" && typeof event.data === "string")
+		text += event.data;
+	else if (event?.type === "tool_call") {
+		text = "";
+		thinking = false;
+		progress(describe(event.toolName ?? "tool", event.rawInput ?? {}));
+	} else if (event?.type === "thought" && !thinking) {
+		thinking = true;
+		progress("thinking");
+	}
+}
+
+const report = await new Promise<string>((resolve) => {
+	const failed = (reason: string) =>
+		fail(`${program} ${args[0]} failed: ${reason}`);
+	const child = spawn(program, args, {
+		cwd: folder,
+		stdio: ["ignore", "pipe", "inherit"],
+	});
+	const timer = setTimeout(
+		() => {
+			child.kill("SIGKILL");
+			failed("timed out after 45 minutes");
+		},
+		45 * 60 * 1000,
+	);
+	let output = "";
+	child.stdout.setEncoding("utf8");
+	child.stdout.on("data", (chunk: string) => {
+		output += chunk;
+		if (stream !== "grok") return;
+		const lines = output.split("\n");
+		output = lines.pop() ?? "";
+		lines.forEach(read);
+	});
+	child.on("error", (error) => failed(error.message));
+	child.on("close", (status, signal) => {
+		clearTimeout(timer);
+		if (status !== 0) failed(`exit ${status ?? signal}`);
+		if (stream !== "grok") return resolve(output);
+		read(output);
+		progress("reviewer finished");
+		resolve(text);
+	});
 });
 
 const verdict = report

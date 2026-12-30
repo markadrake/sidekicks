@@ -4,6 +4,11 @@
 		"--prompt-file",
 		"{prompt_file}",
 		"--permission-mode",
-		"bypassPermissions"
-	]
+		"bypassPermissions",
+		"--reasoning-effort",
+		"medium",
+		"--output-format",
+		"streaming-json"
+	],
+	"stream": "grok"
 }

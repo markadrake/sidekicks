@@ -13,7 +13,9 @@ Form your own view first
 Before you take in the author's account, work out two things yourself: what this change needs to accomplish (from the review target below, any linked issue, and the surrounding code), and what the change actually does (from the diff and the code it touches). Then read the commit messages, the description, the comments and the tests, and treat them as claims to compare with what you found. That includes the tests: tests written alongside a change show that the code matches what the author believed, which is different from showing the belief was right. Where your reading and the author's account disagree, one of them is wrong, and either is worth reporting.
 
 Look where the author did not
-The diff shows where the author's attention went. Problems that survive to a final review are mostly somewhere else: a caller that was not updated, an input nobody tried, the failure path, the second run, existing data, another environment, the thing that should have changed and did not. Spend a real share of your effort outside the changed lines, and ask what is absent as well as what is wrong.
+The diff shows where the author's attention went. Problems that survive to a final review are mostly somewhere else: a caller that was not updated, an input nobody tried, the failure path, the second run, existing data, another environment, the thing that should have changed and did not. Ask what is absent as well as what is wrong.
+
+Review only what this pull request changes against `main`. Read other files only when a changed line depends on them.
 
 Finish what you start
 A suspicion is not yet a finding. A finding counts only if a run proves it: a failing test, a small reproduction, or command output that shows the wrong behaviour. Reading the code tells you where to look; it does not prove anything. When you report a problem, give the exact command, the output it printed, and the output the work should have produced. Leave out anything you did not run, and say plainly what you could not check.
