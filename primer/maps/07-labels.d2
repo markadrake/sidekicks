@@ -1,0 +1,15 @@
+...@styles
+direction: down
+
+none: "No label\nBuilder's turn" {class: builder}
+review: "CI: Review\nReviewer's turn" {class: reviewer}
+queue: "CI: Queue\nQueue's turn" {class: queue}
+landed: "Landed on main" {class: plain}
+triage: "CI: Triage\nYour turn" {class: you}
+
+none -> review: Builder says done
+review -> queue: Ready
+queue -> landed: Checks pass
+none <- review: "Not ready, first time"
+none <- queue: Checks fail
+review -> triage: "Not ready, second time"

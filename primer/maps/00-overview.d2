@@ -1,0 +1,16 @@
+...@styles
+direction: down
+
+task: "1. You give a task\nIn a chat with the builder" {class: you; link: "#task"}
+start: "2. Builder starts work\nA worktree on a new branch" {class: builder; link: "#start"}
+build: "3. Builder builds and proves it\nnpm run check must pass" {class: builder; link: "#build"}
+handoff: "4. Builder hands off\nPull request with CI: Review" {class: builder; link: "#hand-off"}
+review: "5. Reviewer gives a verdict\nnpm run review" {class: reviewer; link: "#review"}
+land: "6. Queue lands it\nChecked again, then on main" {class: queue; link: "#land"}
+triage: "CI: Triage\nYour turn" {class: you; link: "#labels"}
+
+task -> start -> build -> handoff -> review
+review -> land: Ready
+build <- review: "Not ready,\nfirst time"
+review -> triage: "Not ready,\nsecond time"
+build <- land: Checks fail

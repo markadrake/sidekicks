@@ -1,0 +1,15 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"target": "es2022",
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"moduleDetection": "force",
+		"lib": ["es2022", "dom", "dom.iterable"],
+		"types": [],
+		"verbatimModuleSyntax": true,
+		"rootDir": "src",
+		"outDir": "dist"
+	},
+	"include": ["src/client", "src/tools/*/client"]
+}

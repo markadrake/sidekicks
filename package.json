@@ -1,0 +1,33 @@
+{
+	"name": "sidekicks",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"generate": "node .scripts/generate.ts",
+		"primer": "node primer/build.ts",
+		"start-work": "node .scripts/start-work.ts",
+		"review": "node .scripts/review.ts",
+		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.web.json --noEmit",
+		"fix": "node .checks/lint/no-comments.ts && biome format --write",
+		"lint": "biome lint",
+		"build": "tsc -p tsconfig.web.json",
+		"test": "node --test \".checks/tests/*.test.ts\" \"src/tools/*/*.test.ts\"",
+		"check": "npm run fix && npm run generate && npm run typecheck && npm run lint && npm run build && npm test",
+		"start": "npm run generate && npm run build && node src/server/server.ts"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/node": "^2.1.3",
+		"@modelcontextprotocol/server": "^2.6.0",
+		"openapi-backend": "^5.26.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.12",
+		"@modelcontextprotocol/client": "^2.6.0",
+		"@types/node": "^24.19.5",
+		"openapi-typescript": "^7.13.0",
+		"typescript": "~5.9.3"
+	}
+}

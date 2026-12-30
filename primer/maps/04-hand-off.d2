@@ -1,0 +1,9 @@
+...@styles
+direction: right
+
+push: "Push the branch\nto GitHub" {class: builder}
+pr: "Open a pull request\nagainst main" {class: builder}
+tag: "Add the label\nCI: Review" {class: builder}
+turn: "The reviewer's turn" {class: reviewer}
+
+push -> pr -> tag -> turn

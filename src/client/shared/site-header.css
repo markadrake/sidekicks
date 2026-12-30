@@ -1,0 +1,14 @@
+:host {
+	display: block;
+	margin-block-end: var(--space-l);
+}
+
+header {
+	padding: var(--space-m);
+	background: var(--colour-accent);
+	color: var(--colour-on-accent);
+
+	& p {
+		margin: 0;
+	}
+}
