@@ -10,6 +10,7 @@ import {
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
+import { fromText, toText } from "./copied-creative.js";
 import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
@@ -67,6 +68,21 @@ function toImageFile(source: string): ImageFile {
 		mediaType: head.slice(5, head.indexOf(";")) as ImageFile["mediaType"],
 		data,
 	};
+}
+
+const imageIdsOf = (images: DesignImage[]) => [
+	...new Set(
+		images.flatMap(({ layers }) =>
+			layers.flatMap((layer) =>
+				layer.kind === "image" ? [layer.imageId] : [],
+			),
+		),
+	),
+];
+
+function grow({ layers }: DesignImage, by: number): void {
+	for (const layer of layers)
+		layer.y += layer.kind === "text" && layer.growUp ? by : by / 2;
 }
 
 class AdCreativeDesigner extends HTMLElement {
@@ -160,6 +176,9 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#on("save", "click", () => this.#attempt(() => this.#save()));
 		this.#listen<{ index: number }>(this.#board, "copy", ({ index }) =>
 			this.#attempt(() => this.#copy(this.#design.images[index]!)),
+		);
+		this.#listen<{ index: number }>(this.#board, "copy-creative", ({ index }) =>
+			this.#attempt(() => this.#copyCreative(this.#design.images[index]!)),
 		);
 		this.#listen<{ index: number }>(this.#board, "download", ({ index }) =>
 			this.#attempt(() => this.#download(this.#design.images[index]!)),
@@ -486,6 +505,12 @@ class AdCreativeDesigner extends HTMLElement {
 
 	#paste(event: ClipboardEvent): void {
 		const { files = [], types = [] } = event.clipboardData ?? {};
+		const copied = fromText(event.clipboardData?.getData("text/plain") ?? "");
+		if (copied) {
+			event.preventDefault();
+			this.#attempt(() => this.#pasteCreative(copied));
+			return;
+		}
 		const images = [...files].filter((file) => file.type.startsWith("image/"));
 		const target = event.composedPath()[0];
 		const isTyping =
@@ -518,9 +543,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const before = images.map((image) => this.#heightOf(image));
 		change(this.#design);
 		images.forEach((image, index) => {
-			const growth = this.#heightOf(image) - (before[index] ?? 0);
-			for (const layer of image.layers)
-				layer.y += layer.kind === "text" && layer.growUp ? growth : growth / 2;
+			grow(image, this.#heightOf(image) - (before[index] ?? 0));
 		});
 		this.#show();
 	}
@@ -629,15 +652,7 @@ class AdCreativeDesigner extends HTMLElement {
 			throw new Error("Add a title before saving");
 		}
 		const content = structuredClone(design);
-		const imageIds = new Set(
-			content.images.flatMap(({ layers }) =>
-				layers.flatMap((layer) =>
-					layer.kind === "image" ? [layer.imageId] : [],
-				),
-			),
-		);
-		for (const id of imageIds)
-			await api.uploadImage(toImageFile(this.#sources.get(id)!));
+		await this.#upload(content.images);
 		design.id = (await api.saveDesign(content)).id;
 		if (this.#design === design) {
 			const { id, ...saved } = content;
@@ -650,14 +665,7 @@ class AdCreativeDesigner extends HTMLElement {
 	async #open(savedId: string, asCopy = false): Promise<void> {
 		if (!this.#mayDiscard()) return;
 		const { id, ...design } = await api.getDesign(savedId);
-		for (const { layers } of design.images) {
-			for (const layer of layers) {
-				if (layer.kind !== "image" || this.#sources.has(layer.imageId))
-					continue;
-				const { mediaType, data } = await api.getImage(layer.imageId);
-				this.#sources.set(layer.imageId, `data:${mediaType};base64,${data}`);
-			}
-		}
+		await this.#load(design.images);
 		if (asCopy) {
 			this.#start({ ...design, title: `${design.title} copy` });
 			this.#say(`Opened a copy of ${design.title}`);
@@ -680,6 +688,49 @@ class AdCreativeDesigner extends HTMLElement {
 
 	#draw(image: DesignImage): Promise<HTMLCanvasElement> {
 		return drawImage(image, sizeOf(this.#design, image), this.#sources);
+	}
+
+	async #upload(images: DesignImage[]): Promise<void> {
+		for (const id of imageIdsOf(images))
+			await api.uploadImage(toImageFile(this.#sources.get(id)!));
+	}
+
+	async #load(images: DesignImage[]): Promise<void> {
+		for (const id of imageIdsOf(images)) {
+			if (this.#sources.has(id)) continue;
+			const { mediaType, data } = await api.getImage(id);
+			this.#sources.set(id, `data:${mediaType};base64,${data}`);
+		}
+	}
+
+	async #copyCreative(image: DesignImage): Promise<void> {
+		const text = toText(this.#design, image);
+		const ready = this.#upload([image]).then(
+			() => new Blob([text], { type: "text/plain" }),
+		);
+		await navigator.clipboard.write([
+			new ClipboardItem({ "text/plain": ready }),
+		]);
+		this.#say("Creative copied. Open any design and press ⌘V to paste it.");
+	}
+
+	async #pasteCreative({
+		image,
+		ratio,
+		height,
+	}: NonNullable<ReturnType<typeof fromText>>): Promise<void> {
+		const design = this.#design;
+		const { sizes, label, maxImages } = platforms[design.platform];
+		if (design.images.length >= maxImages)
+			throw new Error(`${label} allows ${maxImages} creatives in one post`);
+		await this.#load([image]);
+		if (this.#design !== design) return;
+		if (ratio === design.ratio || !sizes[ratio]) delete image.ratio;
+		else image.ratio = ratio;
+		grow(image, this.#heightOf(image) - height);
+		design.images.splice(this.#current + 1, 0, image);
+		this.#goTo(this.#current + 1);
+		this.#say("Creative pasted");
 	}
 
 	async #copy(image: DesignImage): Promise<void> {

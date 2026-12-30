@@ -15,6 +15,21 @@ export type Board = {
 
 const roomAround = { width: 64, height: 88 };
 
+const copyIcon =
+	"M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15";
+const downloadIcon = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
+
+function icon(path: string): SVGSVGElement {
+	const namespace = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(namespace, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("aria-hidden", "true");
+	const shape = document.createElementNS(namespace, "path");
+	shape.setAttribute("d", path);
+	svg.append(shape);
+	return svg;
+}
+
 class Creative {
 	readonly canvas = new DesignCanvas();
 	readonly item = document.createElement("li");
@@ -51,19 +66,34 @@ class Creative {
 		this.#name.addEventListener("keydown", ({ key }) => {
 			if (key === "Enter") this.#name.blur();
 		});
-		const menu = document.createElement("menu");
-		menu.append(
-			this.#name,
-			button("Copy", "Copy this creative", () =>
-				send("copy", { index: position() }),
-			),
-			button("Download", "Download this creative", () =>
-				send("download", { index: position() }),
-			),
-			this.#earlier,
-			this.#later,
-			this.#remove,
+		const choices = document.createElement("div");
+		choices.popover = "auto";
+		for (const [label, name] of [
+			["Copy as image", "copy"],
+			["Copy as creative", "copy-creative"],
+		] as const)
+			choices.append(
+				button(label, label, () => {
+					choices.hidePopover();
+					send(name, { index: position() });
+				}),
+			);
+		const copy = button("", "Copy this creative", () => {});
+		copy.append(icon(copyIcon));
+		copy.popoverTargetElement = choices;
+		choices.addEventListener("beforetoggle", () => {
+			const { left, bottom } = copy.getBoundingClientRect();
+			choices.style.left = `${left}px`;
+			choices.style.top = `${bottom + 4}px`;
+		});
+		const download = button("", "Download this creative", () =>
+			send("download", { index: position() }),
 		);
+		download.append(icon(downloadIcon));
+		const share = document.createElement("span");
+		share.append(copy, download, choices);
+		const menu = document.createElement("menu");
+		menu.append(this.#name, share, this.#earlier, this.#later, this.#remove);
 		this.item.append(menu, this.canvas);
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {

@@ -53,6 +53,54 @@ li {
 		}
 	}
 
+	& svg {
+		display: block;
+		inline-size: 1.15rem;
+		block-size: 1.15rem;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	& span {
+		display: flex;
+
+		& > button:first-child {
+			border-start-end-radius: 0;
+			border-end-end-radius: 0;
+		}
+
+		& > button:nth-child(2) {
+			margin-inline-start: -1px;
+			border-start-start-radius: 0;
+			border-end-start-radius: 0;
+		}
+	}
+
+	& [popover] {
+		position: fixed;
+		margin: 0;
+		padding: 0.25rem;
+		border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+		border-radius: 0.4rem;
+		background: #ffffff;
+		color: inherit;
+		box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+
+		& button {
+			display: block;
+			inline-size: 100%;
+			border-color: transparent;
+			text-align: start;
+
+			&:hover {
+				background: var(--colour-surface);
+			}
+		}
+	}
+
 	& menu {
 		display: flex;
 		gap: 0.25rem;

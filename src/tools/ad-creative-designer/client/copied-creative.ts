@@ -1,0 +1,34 @@
+import type { Design, DesignImage } from "./api.js";
+import { ratioOf, sizeOf } from "./platforms.js";
+import { canvasHeight } from "./render.js";
+
+const kind = "ad-creative-designer/creative";
+
+type Copied = {
+	kind: typeof kind;
+	image: DesignImage;
+	ratio: Design["ratio"];
+	height: number;
+};
+
+export function toText(design: Design, image: DesignImage): string {
+	const copied: Copied = {
+		kind,
+		image,
+		ratio: ratioOf(design, image),
+		height: canvasHeight(sizeOf(design, image)),
+	};
+	return JSON.stringify(copied);
+}
+
+export function fromText(text: string): Copied | undefined {
+	if (!text.includes(kind)) return;
+	try {
+		const copied: Copied = JSON.parse(text);
+		return copied.kind === kind && Array.isArray(copied.image.layers)
+			? copied
+			: undefined;
+	} catch {
+		return;
+	}
+}
