@@ -1,9 +1,7 @@
 import {
 	type GradientLayer,
 	type ImageLayer,
-	isPlaced,
 	type Layer,
-	type PlacedLayer,
 	type TextLayer,
 } from "./api.js";
 import { button, find, shadow } from "./element.js";
@@ -70,7 +68,7 @@ export class LayerSettings extends HTMLElement {
 	#syncs: (() => void)[] = [];
 	#locks = new Map<Lock, HTMLButtonElement>();
 	#edges = new Map<string, HTMLButtonElement>();
-	#selected: PlacedLayer[] = [];
+	#selected: Layer[] = [];
 	#text: HTMLTextAreaElement | undefined;
 	#shown: Layer | undefined;
 
@@ -103,7 +101,7 @@ export class LayerSettings extends HTMLElement {
 
 	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
-		this.#selected = selected.filter(isPlaced);
+		this.#selected = selected;
 		find(this.#root, "nav").hidden = !this.#selected.length;
 		this.#showLocks();
 		const form = find<HTMLFormElement>(this.#root, "form");
@@ -160,10 +158,6 @@ export class LayerSettings extends HTMLElement {
 		this.#text = undefined;
 		const heading = document.createElement("h2");
 		heading.textContent = headings[layer.kind];
-		if (!isPlaced(layer)) {
-			form.replaceChildren(heading, this.#gradient(form, layer));
-			return;
-		}
 		const placement = [
 			this.#position(
 				"X",
@@ -189,18 +183,27 @@ export class LayerSettings extends HTMLElement {
 					layer.width = value;
 				},
 			),
-			this.#number(
-				"Rotation",
-				{},
-				() => layer.rotation,
-				(value) => {
-					layer.rotation = value;
-				},
-			),
+			layer.kind === "gradient"
+				? this.#number(
+						"Height",
+						{ min: 1 },
+						() => layer.height,
+						(value) => {
+							layer.height = value;
+						},
+					)
+				: this.#number(
+						"Rotation",
+						{},
+						() => layer.rotation,
+						(value) => {
+							layer.rotation = value;
+						},
+					),
 		];
 		form.replaceChildren(
 			heading,
-			...this.#fields(layer, [group(...placement)]),
+			...this.#fields(form, layer, [group(...placement)]),
 		);
 	}
 
@@ -221,12 +224,18 @@ export class LayerSettings extends HTMLElement {
 		return controls;
 	}
 
-	#fields(layer: PlacedLayer, placement: HTMLElement[]): HTMLElement[] {
+	#fields(
+		form: HTMLFormElement,
+		layer: Layer,
+		placement: HTMLElement[],
+	): HTMLElement[] {
 		switch (layer.kind) {
 			case "text":
 				return this.#textFields(layer, placement);
 			case "image":
 				return this.#imageFields(layer, placement);
+			case "gradient":
+				return [...placement, this.#gradient(form, layer)];
 		}
 	}
 

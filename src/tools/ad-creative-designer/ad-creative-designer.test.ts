@@ -48,6 +48,10 @@ const design = (imageId?: string) => ({
 				{
 					kind: "gradient",
 					id: "g",
+					x: 40,
+					y: 60,
+					width: 500,
+					height: 300,
 					gradient: {
 						kind: "linear",
 						angle: 135,

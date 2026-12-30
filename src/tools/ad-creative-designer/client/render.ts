@@ -5,6 +5,9 @@ export const canvasWidth = 1080;
 export const canvasHeight = ({ width, height }: Size) =>
 	(canvasWidth * height) / width;
 
+export const rotationOf = (layer: Layer) =>
+	layer.kind === "gradient" ? 0 : layer.rotation;
+
 export type Sources = Map<string, string>;
 
 function createLayer({ id, kind }: Layer): HTMLElement {
@@ -33,8 +36,7 @@ function toCss(gradient: Gradient): string {
 		.join(", ");
 	if (gradient.kind === "linear")
 		return `linear-gradient(${gradient.angle}deg, ${stops})`;
-	const { x, y, width, height } = gradient;
-	return `radial-gradient(${width / 2}% ${height / 2}% at ${x}% ${y}%, ${stops})`;
+	return `radial-gradient(50% 50%, ${stops})`;
 }
 
 function paintText(element: HTMLElement, layer: TextLayer): void {
@@ -63,15 +65,6 @@ function paintLayer(
 	sources: Sources,
 ): void {
 	element.removeAttribute("style");
-	if (layer.kind === "gradient") {
-		Object.assign(element.style, {
-			position: "absolute",
-			inset: "0",
-			backgroundImage: toCss(layer.gradient),
-			pointerEvents: "none",
-		});
-		return;
-	}
 	Object.assign(element.style, {
 		position: "absolute",
 		left: layer.lockCenterX ? "50%" : `${layer.x}px`,
@@ -80,7 +73,7 @@ function paintLayer(
 		boxSizing: "border-box",
 		width: `${layer.width}px`,
 		margin: "0",
-		transform: `rotate(${layer.rotation}deg)`,
+		transform: `rotate(${rotationOf(layer)}deg)`,
 	});
 	switch (layer.kind) {
 		case "text":
@@ -90,6 +83,11 @@ function paintLayer(
 			setSource(element, sources.get(layer.imageId) ?? "");
 			element.style.height = "auto";
 			element.style.filter = layer.blur ? `blur(${layer.blur}px)` : "";
+			break;
+		case "gradient":
+			element.style.height = `${layer.height}px`;
+			element.style.backgroundImage = toCss(layer.gradient);
+			if (layer.gradient.kind === "radial") element.style.borderRadius = "50%";
 	}
 }
 

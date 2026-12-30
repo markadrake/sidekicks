@@ -5,9 +5,7 @@ export function gradientOf(
 	kind: Gradient["kind"],
 	stops: GradientStop[],
 ): Gradient {
-	return kind === "linear"
-		? { kind, angle: 135, stops }
-		: { kind, x: 50, y: 50, width: 100, height: 100, stops };
+	return kind === "linear" ? { kind, angle: 135, stops } : { kind, stops };
 }
 
 export function gradientControls(
@@ -24,19 +22,6 @@ export function gradientControls(
 				edited();
 			}),
 		);
-	else
-		for (const [key, label, min, max] of [
-			["x", "Horizontal position", -50, 150],
-			["y", "Vertical position", -50, 150],
-			["width", "Width", 1, 300],
-			["height", "Height", 1, 300],
-		] as const)
-			controls.push(
-				slider(label, "%", min, max, gradient[key], (value) => {
-					gradient[key] = value;
-					edited();
-				}),
-			);
 
 	const stops = document.createElement("ul");
 	stops.append(

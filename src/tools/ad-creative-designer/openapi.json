@@ -781,29 +781,11 @@
 			"RadialGradient": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["kind", "x", "y", "width", "height", "stops"],
+				"required": ["kind", "stops"],
 				"properties": {
 					"kind": {
 						"type": "string",
 						"enum": ["radial"]
-					},
-					"x": {
-						"type": "number",
-						"description": "Center, as a percent of the canvas width"
-					},
-					"y": {
-						"type": "number",
-						"description": "Center, as a percent of the canvas height"
-					},
-					"width": {
-						"type": "number",
-						"description": "Percent of the canvas width",
-						"minimum": 1
-					},
-					"height": {
-						"type": "number",
-						"description": "Percent of the canvas height",
-						"minimum": 1
 					},
 					"stops": {
 						"type": "array",
@@ -812,7 +794,8 @@
 							"$ref": "#/components/schemas/GradientStop"
 						}
 					}
-				}
+				},
+				"description": "Runs from the center of the ellipse to its edge"
 			},
 			"Palette": {
 				"type": "object",
@@ -930,8 +913,8 @@
 			"GradientLayer": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["kind", "id", "gradient"],
-				"description": "Fills the whole canvas",
+				"required": ["kind", "id", "x", "y", "width", "height", "gradient"],
+				"description": "A gradient shape of any size: linear fills a rectangle, radial fills an ellipse",
 				"properties": {
 					"kind": {
 						"type": "string",
@@ -942,6 +925,24 @@
 						"description": "Unique within the image",
 						"minLength": 1
 					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height in canvas units",
+						"minimum": 1
+					},
 					"gradient": {
 						"oneOf": [
 							{
@@ -951,6 +952,14 @@
 								"$ref": "#/components/schemas/RadialGradient"
 							}
 						]
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
 					}
 				}
 			}

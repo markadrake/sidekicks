@@ -1,6 +1,6 @@
-import { type DesignImage, isPlaced, type PlacedLayer } from "./api.js";
+import type { DesignImage, Layer } from "./api.js";
 import { find, shadow } from "./element.js";
-import { Artwork, canvasWidth, type Sources } from "./render.js";
+import { Artwork, canvasWidth, rotationOf, type Sources } from "./render.js";
 
 type Point = { x: number; y: number };
 export type View = {
@@ -13,6 +13,22 @@ export type View = {
 type Bounds = { left: number; right: number; top: number; bottom: number };
 
 const minimumSize = 10;
+
+const corners = [
+	[-1, -1],
+	[1, -1],
+	[-1, 1],
+	[1, 1],
+] as const;
+const sides = [
+	[-1, 0],
+	[1, 0],
+] as const;
+const handles = {
+	text: sides,
+	image: corners,
+	gradient: [...corners, ...sides, [0, -1], [0, 1]],
+} as const;
 
 function rotate({ x, y }: Point, degrees: number): Point {
 	const angle = (degrees * Math.PI) / 180;
@@ -68,16 +84,16 @@ export class DesignCanvas extends HTMLElement {
 	#holdCenters(): void {
 		if (!this.#view) return;
 		const { image, height } = this.#view;
-		for (const layer of image.layers.filter(isPlaced)) {
+		for (const layer of image.layers) {
 			if (layer.lockCenterX) layer.x = (canvasWidth - layer.width) / 2;
 			const own = layer.lockCenterY ? this.#sizeOf(layer).height : 0;
 			if (own) layer.y = (height - own) / 2;
 		}
 	}
 
-	bounds(layer: PlacedLayer): Bounds {
+	bounds(layer: Layer): Bounds {
 		const { height } = this.#sizeOf(layer);
-		const angle = (layer.rotation * Math.PI) / 180;
+		const angle = (rotationOf(layer) * Math.PI) / 180;
 		const cos = Math.abs(Math.cos(angle));
 		const sin = Math.abs(Math.sin(angle));
 		const halfWidth = (layer.width * cos + height * sin) / 2;
@@ -92,7 +108,7 @@ export class DesignCanvas extends HTMLElement {
 		};
 	}
 
-	#sizeOf(layer: PlacedLayer): { width: number; height: number } {
+	#sizeOf(layer: Layer): { width: number; height: number } {
 		const element = this.#artwork.elementOf(layer);
 		if (!element) return { width: 0, height: 0 };
 		const { width, height } = getComputedStyle(element);
@@ -107,7 +123,6 @@ export class DesignCanvas extends HTMLElement {
 		const { image, selection } = this.#view;
 		this.#overlay.replaceChildren(
 			...image.layers
-				.filter(isPlaced)
 				.filter((layer) => selection.has(layer.id))
 				.map((layer) => {
 					const { width, height } = this.#sizeOf(layer);
@@ -117,18 +132,16 @@ export class DesignCanvas extends HTMLElement {
 						top: `${layer.y}px`,
 						width: `${width}px`,
 						height: `${height}px`,
-						transform: `rotate(${layer.rotation}deg)`,
+						transform: `rotate(${rotationOf(layer)}deg)`,
 					});
 					if (selection.size === 1) {
-						for (const side of [-1, 1]) {
-							for (const end of layer.kind === "text" ? [0] : [-1, 1]) {
-								const handle = document.createElement("span");
-								handle.dataset.side = String(side);
-								handle.dataset.end = String(end);
-								handle.style.left = `${(side + 1) * 50}%`;
-								handle.style.top = `${(end + 1) * 50}%`;
-								box.append(handle);
-							}
+						for (const [side, end] of handles[layer.kind]) {
+							const handle = document.createElement("span");
+							handle.dataset.side = String(side);
+							handle.dataset.end = String(end);
+							handle.style.left = `${(side + 1) * 50}%`;
+							handle.style.top = `${(end + 1) * 50}%`;
+							box.append(handle);
 						}
 					}
 					return box;
@@ -149,9 +162,7 @@ export class DesignCanvas extends HTMLElement {
 		const target = event.composedPath()[0] as HTMLElement;
 		const { image, selection } = this.#view;
 		if (target.dataset.side) {
-			const layer = image.layers
-				.filter(isPlaced)
-				.find(({ id }) => selection.has(id));
+			const layer = image.layers.find(({ id }) => selection.has(id));
 			if (layer)
 				this.#track(
 					event,
@@ -214,7 +225,6 @@ export class DesignCanvas extends HTMLElement {
 	#move(from: Point): (point: Point) => void {
 		const { image, selection } = this.#view ?? {};
 		const moving = (image?.layers ?? [])
-			.filter(isPlaced)
 			.filter((layer) => selection?.has(layer.id))
 			.map((layer) => ({ layer, x: layer.x, y: layer.y }));
 		return (point) => {
@@ -226,12 +236,13 @@ export class DesignCanvas extends HTMLElement {
 	}
 
 	#resize(
-		layer: PlacedLayer,
+		layer: Layer,
 		from: Point,
 		side: number,
 		end: number,
 	): (point: Point) => void {
-		const { width, rotation } = layer;
+		const { width } = layer;
+		const rotation = rotationOf(layer);
 		const { height } = this.#sizeOf(layer);
 		const anchorEnd = end === 0 ? -1 : -end;
 		const corner = rotate(
@@ -253,7 +264,14 @@ export class DesignCanvas extends HTMLElement {
 					(drag.x * side * width + drag.y * end * height) /
 						(width ** 2 + height ** 2);
 				layer.width = Math.max(minimumSize, width * factor);
-			} else layer.width = Math.max(minimumSize, width + side * drag.x);
+			} else {
+				const growth = layer.lockCenterX ? 2 : 1;
+				layer.width = Math.max(minimumSize, width + side * drag.x * growth);
+			}
+			if (layer.kind === "gradient") {
+				const growth = layer.lockCenterY ? 2 : 1;
+				layer.height = Math.max(minimumSize, height + end * drag.y * growth);
+			}
 			if (!this.#view) return;
 			const { image, height: canvasHeight, sources } = this.#view;
 			this.#artwork.paint(image, canvasHeight, sources);

@@ -4,10 +4,8 @@ import {
 	type DesignImage,
 	type Gradient,
 	type ImageFile,
-	isPlaced,
 	type Layer,
 	type PaletteColor,
-	type PlacedLayer,
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
@@ -466,27 +464,27 @@ class AdCreativeDesigner extends HTMLElement {
 		change(this.#design);
 		images.forEach((image, index) => {
 			const shift = (this.#heightOf(image) - (before[index] ?? 0)) / 2;
-			for (const layer of image.layers.filter(isPlaced)) layer.y += shift;
+			for (const layer of image.layers) layer.y += shift;
 		});
 		this.#show();
 	}
 
-	#add(layer: PlacedLayer): void {
+	#add(layer: Layer): void {
 		this.#image.layers.push(layer);
 		this.#select(layer.id);
 		this.#align("Both");
 	}
 
 	#addGradient(gradient: Gradient): void {
-		const { layers } = this.#image;
-		const id = crypto.randomUUID();
-		const above = layers.findIndex((layer) => layer.kind !== "gradient");
-		layers.splice(above < 0 ? layers.length : above, 0, {
+		this.#add({
 			kind: "gradient",
-			id,
+			id: crypto.randomUUID(),
+			x: 0,
+			y: 0,
+			width: canvasWidth / 2,
+			height: canvasWidth / 2,
 			gradient,
 		});
-		this.#select(id);
 	}
 
 	#addText(): void {
@@ -540,7 +538,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#align(edge: string): void {
-		const layers = this.#selected().filter(isPlaced);
+		const layers = this.#selected();
 		const bounds = layers.map((layer) => this.#board.bounds(layer));
 		const left = Math.min(...bounds.map((box) => box.left));
 		const right = Math.max(...bounds.map((box) => box.right));

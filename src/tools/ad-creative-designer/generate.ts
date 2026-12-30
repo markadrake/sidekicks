@@ -110,8 +110,7 @@ function resize(
 	}
 	heights().forEach((height, index) => {
 		const shift = (height - (before[index] ?? 0)) / 2;
-		for (const layer of design.images[index]?.layers ?? [])
-			if (layer.kind !== "gradient") layer.y += shift;
+		for (const layer of design.images[index]?.layers ?? []) layer.y += shift;
 	});
 }
 
