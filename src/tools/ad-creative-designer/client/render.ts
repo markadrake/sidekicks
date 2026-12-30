@@ -42,6 +42,8 @@ export function toCss(gradient: Gradient): string {
 export const topOf = (layer: Layer, height: number) =>
 	layer.kind === "text" && layer.growUp ? layer.y - height : layer.y;
 
+const bleed = 10;
+
 function fadeBehind(
 	layer: TextLayer,
 	{ color, extra }: NonNullable<TextLayer["fade"]>,
@@ -57,7 +59,7 @@ function fadeBehind(
 		left: `${-left}px`,
 		width: `${canvasWidth}px`,
 		top: `${-extra}px`,
-		bottom: `${reachesBottom ? layer.y - height : -extra}px`,
+		bottom: `${reachesBottom ? layer.y - height - bleed : -extra}px`,
 		backgroundImage: `linear-gradient(${clear}, ${color} ${extra}px, ${
 			reachesBottom ? color : `${color} calc(100% - ${extra}px), ${clear}`
 		})`,
