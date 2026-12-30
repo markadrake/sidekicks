@@ -208,13 +208,9 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#show();
 			},
 		);
-		this.#listen<{ id: string }>(this.#layers, "remove", ({ id }) => {
-			this.#image.layers = this.#image.layers.filter(
-				(layer) => layer.id !== id,
-			);
-			this.#selection.delete(id);
-			this.#show();
-		});
+		this.#listen<{ id: string }>(this.#layers, "remove", ({ id }) =>
+			this.#remove(new Set([id])),
+		);
 		this.#listen<{ id: string }>(this.#saved, "open", ({ id }) =>
 			this.#attempt(() => this.#openCopy(id)),
 		);
@@ -260,6 +256,7 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		this.#listen<string>(this.#palette, "pick", (color) => this.#pick(color));
 		window.addEventListener("paste", (event) => this.#paste(event));
+		window.addEventListener("keydown", (event) => this.#press(event));
 		window.addEventListener("beforeunload", (event) => {
 			if (this.#isChanged()) event.preventDefault();
 		});
@@ -413,6 +410,27 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#selection.clear();
 		this.#show();
 		this.#board.reveal(index);
+	}
+
+	#remove(ids: Set<string>): void {
+		this.#image.layers = this.#image.layers.filter(({ id }) => !ids.has(id));
+		this.#selection = new Set(
+			[...this.#selection].filter((id) => !ids.has(id)),
+		);
+		this.#show();
+	}
+
+	#press(event: KeyboardEvent): void {
+		if (event.key !== "Delete" && event.key !== "Backspace") return;
+		if (event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.composedPath()[0];
+		const isTyping =
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLInputElement &&
+				!["range", "color"].includes(target.type));
+		if (isTyping || !this.#selection.size) return;
+		event.preventDefault();
+		this.#remove(this.#selection);
 	}
 
 	#paste(event: ClipboardEvent): void {
