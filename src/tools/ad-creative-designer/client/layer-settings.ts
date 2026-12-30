@@ -6,7 +6,7 @@ import {
 	type PlacedLayer,
 	type TextLayer,
 } from "./api.js";
-import { find, shadow } from "./element.js";
+import { button, find, shadow } from "./element.js";
 import { gradientControls } from "./gradient-controls.js";
 
 const fonts = [
@@ -22,7 +22,10 @@ const fonts = [
 	"Times New Roman",
 ];
 
-const edges = ["Left", "Center", "Right", "Top", "Middle", "Bottom"];
+const alignments = {
+	"Center on canvas": ["Horizontally", "Vertically", "Both"],
+	"Align to edge": ["Left", "Right", "Top", "Bottom"],
+};
 
 const headings: Record<Layer["kind"], string> = {
 	text: "Text",
@@ -55,7 +58,7 @@ export class LayerSettings extends HTMLElement {
 	#root = shadow(
 		this,
 		"layer-settings.css",
-		`<fieldset><legend>Align on canvas</legend></fieldset>
+		`<nav aria-label="Alignment"></nav>
 		<form></form>
 		<datalist id="fonts"></datalist>`,
 	);
@@ -65,15 +68,19 @@ export class LayerSettings extends HTMLElement {
 
 	constructor() {
 		super();
-		const fieldset = find(this.#root, "fieldset");
-		for (const edge of edges) {
-			const element = document.createElement("button");
-			element.type = "button";
-			element.textContent = edge;
-			element.addEventListener("click", () =>
-				this.dispatchEvent(new CustomEvent("align", { detail: edge })),
+		for (const [title, names] of Object.entries(alignments)) {
+			const fieldset = document.createElement("fieldset");
+			const legend = document.createElement("legend");
+			legend.textContent = title;
+			fieldset.append(
+				legend,
+				...names.map((name) =>
+					button(name, `${title}: ${name}`, () =>
+						this.dispatchEvent(new CustomEvent("align", { detail: name })),
+					),
+				),
 			);
-			fieldset.append(element);
+			find(this.#root, "nav").append(fieldset);
 		}
 		find(this.#root, "datalist").append(
 			...fonts.map((font) => new Option(font, font)),
@@ -86,7 +93,7 @@ export class LayerSettings extends HTMLElement {
 
 	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
-		find(this.#root, "fieldset").hidden = !selected.some(isPlaced);
+		find(this.#root, "nav").hidden = !selected.some(isPlaced);
 		const form = find<HTMLFormElement>(this.#root, "form");
 		form.hidden = selected.length !== 1;
 		const [layer] = selected;

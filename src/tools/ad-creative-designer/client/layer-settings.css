@@ -9,13 +9,21 @@
 	display: none;
 }
 
-fieldset {
+nav {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	gap: var(--space-m);
+}
+
+fieldset {
+	display: flex;
 	gap: 0.25rem;
 	margin: 0;
 	padding: 0;
 	border: 0;
+}
+
+fieldset button {
+	flex: 1 0 auto;
 }
 
 legend {

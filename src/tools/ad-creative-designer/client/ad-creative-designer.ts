@@ -456,8 +456,7 @@ class AdCreativeDesigner extends HTMLElement {
 	#add(layer: PlacedLayer): void {
 		this.#image.layers.push(layer);
 		this.#select(layer.id);
-		this.#align("Center");
-		this.#align("Middle");
+		this.#align("Both");
 	}
 
 	#addGradient(gradient: Gradient): void {
@@ -530,12 +529,15 @@ class AdCreativeDesigner extends HTMLElement {
 		const top = Math.min(...bounds.map((box) => box.top));
 		const bottom = Math.max(...bounds.map((box) => box.bottom));
 		const height = this.#heightOf(this.#image);
+		const centerX = (canvasWidth - left - right) / 2;
+		const centerY = (height - top - bottom) / 2;
 		const shifts: Record<string, [x: number, y: number]> = {
 			Left: [-left, 0],
-			Center: [(canvasWidth - left - right) / 2, 0],
+			Horizontally: [centerX, 0],
+			Vertically: [0, centerY],
+			Both: [centerX, centerY],
 			Right: [canvasWidth - right, 0],
 			Top: [0, -top],
-			Middle: [0, (height - top - bottom) / 2],
 			Bottom: [0, height - bottom],
 		};
 		const [x, y] = shifts[edge]!;
