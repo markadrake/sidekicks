@@ -27,7 +27,7 @@ const fields = (values: {
 		workEnd: values.workEnd ?? 4294967295,
 		enableWorkArea: values.enableWorkArea ?? false,
 		speed: values.speed ?? 1,
-	} as LinearAnimation);
+	} as unknown as LinearAnimation);
 
 test("a linear animation's duration is its length in seconds", () => {
 	assert.deepEqual(fields({ duration: 60, fps: 60 }), {

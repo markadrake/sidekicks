@@ -486,7 +486,8 @@ function paintLayer(
 		case "rive":
 			element.style.height = `${layer.height}px`;
 			element.style.display = "block";
-			if (still && element instanceof HTMLImageElement) setSource(element, still);
+			if (still && element instanceof HTMLImageElement)
+				setSource(element, still);
 			break;
 		case "gradient":
 			element.style.height = `${layer.height}px`;
