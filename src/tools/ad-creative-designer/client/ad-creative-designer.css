@@ -1,0 +1,64 @@
+:host {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / 17rem minmax(0, 1fr) 18rem;
+	background: var(--colour-surface);
+	font-size: 0.9rem;
+}
+
+header {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-s);
+	align-items: end;
+	padding: var(--space-s) var(--space-m);
+	border-block-end: 1px solid
+		color-mix(in srgb, var(--colour-text) 20%, transparent);
+
+	& input[name="description"] {
+		inline-size: 18rem;
+	}
+
+	& output {
+		flex: 1;
+		min-inline-size: 10rem;
+		align-self: center;
+		text-align: end;
+	}
+
+	& button[name="copy"] {
+		background: var(--colour-accent);
+		color: var(--colour-on-accent);
+		border-color: var(--colour-accent);
+	}
+}
+
+label {
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.85rem;
+}
+
+nav,
+aside {
+	display: grid;
+	gap: var(--space-l);
+	align-content: start;
+	overflow: auto;
+	padding: var(--space-m);
+	padding-block-end: 5rem;
+}
+
+menu {
+	display: flex;
+	list-style: none;
+	gap: 0.25rem;
+	margin: 0 0 var(--space-m);
+	padding: 0;
+}
+
+design-canvas {
+	margin-block-end: 4.5rem;
+}

@@ -1,0 +1,58 @@
+*,
+::before,
+::after {
+	box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+	min-inline-size: 0;
+	padding: 0.3rem 0.5rem;
+	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+	border-radius: 0.3rem;
+	background: #ffffff;
+
+	&:focus-visible {
+		outline: 2px solid var(--colour-accent);
+		outline-offset: 1px;
+	}
+}
+
+button {
+	cursor: pointer;
+
+	&:hover {
+		border-color: currentcolor;
+	}
+
+	&:disabled {
+		cursor: default;
+		opacity: 0.4;
+	}
+}
+
+input[type="color"] {
+	padding: 0.15rem;
+	block-size: 2.1rem;
+}
+
+h2 {
+	margin: 0 0 var(--space-s);
+	font-size: 1rem;
+}
+
+ul,
+ol,
+menu {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+p {
+	margin: 0;
+}

@@ -1,0 +1,51 @@
+:host {
+	display: grid;
+	gap: var(--space-m);
+	align-content: start;
+}
+
+:host([hidden]) {
+	display: none;
+}
+
+fieldset {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+legend {
+	padding: 0;
+	margin-block-end: var(--space-s);
+	font-weight: bold;
+}
+
+form {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--space-s);
+
+	& h2,
+	& label:has(textarea, [list]) {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+}
+
+label {
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.85rem;
+}
+
+textarea {
+	min-block-size: 6rem;
+	resize: vertical;
+}
+
+[hidden] {
+	display: none;
+}

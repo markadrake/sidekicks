@@ -44,12 +44,14 @@ test("home page and shared assets (needs `npm run build`)", async () => {
 	}
 });
 
-test("a tool page is served before the tool has an API", async () => {
+test("a tool page is served", async () => {
 	const app = await createApp();
 	await once(app.listen(0, "127.0.0.1"), "listening");
 	try {
 		const { port } = app.address() as AddressInfo;
-		const response = await fetch(`http://127.0.0.1:${port}/social-image-post/`);
+		const response = await fetch(
+			`http://127.0.0.1:${port}/ad-creative-designer/`,
+		);
 		assert.equal(response.status, 200);
 		assert.match(await response.text(), /<tool-menu>/);
 	} finally {
@@ -70,10 +72,10 @@ test("unknown paths are 404 JSON", async () => {
 	}
 });
 
-test("a body over 1 MiB is 413 JSON", async () => {
+test("a body over 32 MiB is 413 JSON", async () => {
 	const response = await fetch(`${base}/api/nothing`, {
 		method: "POST",
-		body: "a".repeat(1024 * 1024 + 1),
+		body: "a".repeat(32 * 1024 * 1024 + 1),
 	});
 	assert.equal(response.status, 413);
 	assert.deepEqual(await response.json(), { error: "Body is too large" });

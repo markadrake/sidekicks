@@ -14,7 +14,7 @@
 		"fix": "node .checks/lint/no-comments.ts && biome format --write",
 		"lint": "biome lint",
 		"build": "tsc -p tsconfig.web.json",
-		"test": "node --test \".checks/tests/*.test.ts\" \"src/tools/*/*.test.ts\"",
+		"test": "SIDEKICKS_DB=:memory: node --test \".checks/tests/*.test.ts\" \"src/tools/*/*.test.ts\"",
 		"check": "npm run fix && npm run generate && npm run typecheck && npm run lint && npm run build && npm test",
 		"start": "npm run generate && npm run build && node src/server/server.ts"
 	},

@@ -3,8 +3,8 @@ import { icons } from "./generated/icons.js";
 const items = [
 	{ label: "Home", href: "/", icon: icons.house },
 	{
-		label: "Social media image post",
-		href: "/social-image-post/",
+		label: "Ad creative designer",
+		href: "/ad-creative-designer/",
 		icon: icons.image,
 	},
 ];

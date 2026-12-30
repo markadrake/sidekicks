@@ -13,7 +13,7 @@ import { errorReply, loadTools } from "./load-tools.ts";
 import { mcpHandler } from "./mcp.ts";
 import { sendJson, staticFiles } from "./static.ts";
 
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 32 * 1024 * 1024;
 
 async function readBody(req: IncomingMessage): Promise<string | undefined> {
 	const chunks: Buffer[] = [];

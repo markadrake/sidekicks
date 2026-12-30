@@ -1,0 +1,41 @@
+:host {
+	display: block;
+	position: relative;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--colour-text) 12%, var(--colour-surface));
+}
+
+section {
+	position: absolute;
+	transform-origin: 0 0;
+	touch-action: none;
+	user-select: none;
+	box-shadow: 0 0 40px rgb(0 0 0 / 25%);
+
+	& [data-layer] {
+		cursor: move;
+	}
+}
+
+aside {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+
+	& div {
+		position: absolute;
+		outline: calc(2px / var(--scale)) solid #1a8cff;
+	}
+
+	& span {
+		position: absolute;
+		inline-size: calc(14px / var(--scale));
+		block-size: calc(14px / var(--scale));
+		translate: -50% -50%;
+		background: #ffffff;
+		border: calc(2px / var(--scale)) solid #1a8cff;
+		border-radius: 50%;
+		pointer-events: auto;
+		cursor: grab;
+	}
+}
