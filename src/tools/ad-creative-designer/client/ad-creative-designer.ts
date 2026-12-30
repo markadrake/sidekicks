@@ -19,6 +19,7 @@ import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
 import { find, icon, shadow } from "./element.js";
+import { recordVideo } from "./film.js";
 import {
 	activeStop,
 	fewestStops,
@@ -141,6 +142,11 @@ class AdCreativeDesigner extends HTMLElement {
 		<aside aria-label="Settings">
 			<layer-settings></layer-settings>
 			<label>This creative's ratio <select name="image-ratio"></select></label>
+			<div role="group" aria-label="This creative">
+				<button type="button" name="as-image">Image</button>
+				<button type="button" name="as-video">Video</button>
+			</div>
+			<label data-plays hidden>Plays <input name="plays" type="number" min="1" step="1" value="1"></label>
 			<label>Background <input type="color" name="background"></label>
 			<color-palette></color-palette>
 		</aside>`,
@@ -199,6 +205,21 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#on("background", "input", () => {
 			this.#image.background.color = this.#field("background").value;
 			this.#show();
+		});
+		for (const [name, medium] of [
+			["as-image", undefined],
+			["as-video", "video"],
+		] as const)
+			find(this.#root, `[name="${name}"]`).addEventListener("click", () => {
+				if (medium) this.#image.medium = medium;
+				else delete this.#image.medium;
+				this.#show();
+			});
+		this.#on("plays", "input", () => {
+			const value = Math.round(Number(this.#field("plays").value));
+			if (value >= 1) this.#image.plays = value;
+			else delete this.#image.plays;
+			this.#history.record();
 		});
 
 		for (const side of ["left", "right"] as const) this.#addToggle(side);
@@ -521,6 +542,20 @@ class AdCreativeDesigner extends HTMLElement {
 		})) {
 			const field = this.#field(name);
 			if (field.value !== value) field.value = value;
+		}
+		const video = this.#image.medium === "video";
+		for (const [name, pressed] of [
+			["as-image", !video],
+			["as-video", video],
+		] as const) {
+			const button = find(this.#root, `[name="${name}"]`);
+			button.ariaPressed = String(pressed);
+		}
+		find(this.#root, "[data-plays]").hidden = !video;
+		const plays = this.#field("plays");
+		if (this.#root.activeElement !== plays) {
+			const next = String(this.#image.plays ?? 1);
+			if (plays.value !== next) plays.value = next;
 		}
 		this.#board.show({
 			images: this.#design.images,
@@ -1050,6 +1085,10 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #download(image: DesignImage): Promise<void> {
+		if (image.medium === "video") {
+			await this.#downloadVideo(image);
+			return;
+		}
 		this.#say("Preparing…");
 		const { platform, title, images } = this.#design;
 		const { width, height } = sizeOf(this.#design, image);
@@ -1066,6 +1105,25 @@ class AdCreativeDesigner extends HTMLElement {
 		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 		this.#say(
 			`Downloaded ${width} × ${height} ${extension.toUpperCase()}, ${megabytes(file.size)}`,
+		);
+	}
+
+	async #downloadVideo(image: DesignImage): Promise<void> {
+		this.#say("Preparing…");
+		const { title, images } = this.#design;
+		const position = images.length > 1 ? ` ${images.indexOf(image) + 1}` : "";
+		const { blob, width, height, seconds } = await recordVideo(
+			image,
+			this.#heightOf(image),
+			this.#sources,
+		);
+		const link = document.createElement("a");
+		link.href = URL.createObjectURL(blob);
+		link.download = `${title.trim() || "Untitled"}${position} ${this.#design.platform} ${ratioOf(this.#design, image).replace(":", "x")}.mp4`;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+		this.#say(
+			`Downloaded ${width} × ${height} MP4, ${seconds.toFixed(1)}s, ${megabytes(blob.size)}`,
 		);
 	}
 }

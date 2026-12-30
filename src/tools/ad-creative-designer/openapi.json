@@ -726,6 +726,16 @@
 				"additionalProperties": false,
 				"required": ["background", "layers"],
 				"properties": {
+					"medium": {
+						"type": "string",
+						"enum": ["image", "video"],
+						"description": "image downloads a still picture. video downloads a silent MP4 whose length is the Rive animation's length times plays. image when left out. Switching back to image keeps the Rive layer on the frame in time."
+					},
+					"plays": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "How many times the Rive animation plays in a video. 1 when left out. An image ignores it, and it stays put when the creative is switched back to video."
+					},
 					"name": {
 						"type": "string",
 						"description": "The creative's own name, such as Cover. Shown as Creative and its number when left out.",

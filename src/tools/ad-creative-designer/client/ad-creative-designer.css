@@ -84,6 +84,20 @@ aside {
 
 aside {
 	grid-column: 3;
+
+	& [role="group"] {
+		display: flex;
+
+		& button {
+			flex: 1;
+		}
+
+		& button[aria-pressed="true"] {
+			border-color: var(--colour-accent);
+			background: var(--colour-accent);
+			color: #ffffff;
+		}
+	}
 }
 
 fieldset {

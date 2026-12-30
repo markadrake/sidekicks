@@ -582,6 +582,55 @@ async function stillAt(layer: RiveLayer, sources: Sources): Promise<string> {
 	return canvas.toDataURL("image/png");
 }
 
+async function rasterize(
+	frame: HTMLElement,
+	width: number,
+	height: number,
+	layoutHeight: number,
+): Promise<HTMLCanvasElement> {
+	const markup = new XMLSerializer().serializeToString(frame);
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${canvasWidth} ${layoutHeight}"><foreignObject width="${canvasWidth}" height="${layoutHeight}">${markup}</foreignObject></svg>`;
+	const picture = new Image();
+	picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+	await picture.decode();
+	const canvas = document.createElement("canvas");
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext("2d");
+	if (!context) throw new Error("The image could not be created");
+	context.drawImage(picture, 0, 0);
+	return canvas;
+}
+
+export async function drawStill(
+	image: DesignImage,
+	layers: Layer[],
+	layoutHeight: number,
+	size: { width: number; height: number },
+	sources: Sources,
+	showBackground: boolean,
+): Promise<HTMLCanvasElement> {
+	const artwork = new Artwork();
+	const host = document.createElement("div");
+	host.style.position = "fixed";
+	host.style.left = "0";
+	host.style.top = "0";
+	host.style.opacity = "0";
+	host.style.pointerEvents = "none";
+	host.append(artwork.frame);
+	document.body.append(host);
+	artwork.paint({ ...image, layers }, layoutHeight, sources);
+	if (!showBackground) artwork.frame.style.backgroundColor = "transparent";
+	const canvas = await rasterize(
+		artwork.frame,
+		size.width,
+		size.height,
+		layoutHeight,
+	);
+	host.remove();
+	return canvas;
+}
+
 export async function drawImage(
 	image: DesignImage,
 	size: Size,
@@ -605,16 +654,13 @@ export async function drawImage(
 	host.append(artwork.frame);
 	document.body.append(host);
 	artwork.paint(image, height, sources, frames);
-	const markup = new XMLSerializer().serializeToString(artwork.frame);
+	const canvas = await rasterize(
+		artwork.frame,
+		size.width,
+		size.height,
+		height,
+	);
 	host.remove();
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${canvasWidth} ${height}"><foreignObject width="${canvasWidth}" height="${height}">${markup}</foreignObject></svg>`;
-	const picture = new Image();
-	picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-	await picture.decode();
-	const canvas = document.createElement("canvas");
-	canvas.width = size.width;
-	canvas.height = size.height;
-	canvas.getContext("2d")!.drawImage(picture, 0, 0);
 	return canvas;
 }
 
