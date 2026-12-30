@@ -68,30 +68,6 @@ const photo = (imageId: string) => ({
 	blur: 0,
 	placeholder: "photo",
 });
-const group = (imageId: string) => ({
-	...box,
-	kind: "group" as const,
-	id: "group",
-	y: 900,
-	direction: "column" as const,
-	gap: 20,
-	padding: 20,
-	align: "center" as const,
-	children: [
-		{
-			...box,
-			kind: "group" as const,
-			id: "inner",
-			y: 0,
-			direction: "row" as const,
-			gap: 0,
-			padding: 0,
-			align: "start" as const,
-			children: [text("deep", "caption", "Deep"), photo(imageId)],
-		},
-	],
-});
-
 async function save() {
 	const { id: imageId } = (await call("images", picture("#f4b342"))).body;
 	const background = { kind: "solid", color: "#102040" };
@@ -111,11 +87,14 @@ async function save() {
 	return { id: body.id as string, imageId: imageId as string };
 }
 
-test("placeholders are listed once each, in order, at any depth", () => {
+test("placeholders are listed once each, in order", () => {
 	const background = { kind: "solid" as const, color: "#000000" };
 	assert.deepEqual(
 		placeholdersOf([
-			{ background, layers: [group("0".repeat(64))] },
+			{
+				background,
+				layers: [text("deep", "caption", "Deep"), photo("0".repeat(64))],
+			},
 			{ background, layers: [text("a", "caption", "Later")] },
 		]),
 		[

@@ -42,23 +42,12 @@ label {
 	align-content: end;
 	gap: 0.2rem;
 	font-size: 0.85rem;
-
-	&:has([type="checkbox"]) {
-		display: flex;
-		align-items: center;
-		gap: var(--space-s);
-	}
 }
 
-input:not([type="checkbox"]),
+input,
 select,
 textarea {
 	inline-size: 100%;
-}
-
-[type="range"] {
-	padding: 0;
-	accent-color: var(--colour-accent);
 }
 
 textarea {
@@ -66,41 +55,11 @@ textarea {
 	resize: vertical;
 }
 
-summary {
-	cursor: pointer;
-	margin-block-end: var(--space-s);
-	font-weight: bold;
-}
-
 h2,
 div,
-ul,
-details,
-fill-editor,
-label:has(textarea, input:not([type]), [type="checkbox"]),
-div > button {
+label:has(textarea, input:not([type])) {
 	grid-column: 1 / -1;
 	min-inline-size: 0;
-}
-
-ul {
-	display: grid;
-	gap: var(--space-s);
-
-	& li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: var(--space-s);
-		align-items: end;
-
-		& > label:has(input:not([type])) {
-			grid-column: auto;
-		}
-	}
-}
-
-form > button {
-	align-self: end;
 }
 
 [hidden] {

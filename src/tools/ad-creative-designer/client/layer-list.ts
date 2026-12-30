@@ -1,14 +1,12 @@
-import type { AnyLayer, Layer } from "./api.js";
+import type { Layer } from "./api.js";
 import { button, find, shadow } from "./element.js";
 
-function nameOf(layer: AnyLayer): string {
+function nameOf(layer: Layer): string {
 	switch (layer.kind) {
 		case "text":
 			return layer.text.trim() || "Empty text";
 		case "image":
 			return "Image";
-		case "group":
-			return layer.direction === "row" ? "Row" : "Column";
 	}
 }
 
@@ -24,18 +22,17 @@ export class LayerList extends HTMLElement {
 		find(this.#root, "ol").replaceChildren(
 			...layers
 				.map((layer, index) =>
-					this.#item(layer, index, layers.length, selection, false),
+					this.#item(layer, index, layers.length, selection),
 				)
 				.reverse(),
 		);
 	}
 
 	#item(
-		layer: AnyLayer,
+		layer: Layer,
 		index: number,
 		count: number,
 		selection: Set<string>,
-		isChild: boolean,
 	): HTMLLIElement {
 		const { id } = layer;
 		const name = nameOf(layer);
@@ -63,24 +60,10 @@ export class LayerList extends HTMLElement {
 		const item = document.createElement("li");
 		item.append(
 			select,
-			isChild
-				? arrow("↑", `Move ${name} earlier`, -1)
-				: arrow("↑", `Bring ${name} forward`, 1),
-			isChild
-				? arrow("↓", `Move ${name} later`, 1)
-				: arrow("↓", `Send ${name} backward`, -1),
+			arrow("↑", `Bring ${name} forward`, 1),
+			arrow("↓", `Send ${name} backward`, -1),
 			button("✕", `Remove ${name}`, () => send("remove", { id })),
 		);
-
-		if (layer.kind === "group") {
-			const list = document.createElement("ol");
-			list.append(
-				...layer.children.map((child, position) =>
-					this.#item(child, position, layer.children.length, selection, true),
-				),
-			);
-			item.append(list);
-		}
 		return item;
 	}
 }

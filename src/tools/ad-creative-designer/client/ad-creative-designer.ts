@@ -3,8 +3,6 @@ import {
 	type Design,
 	type DesignImage,
 	type ImageFile,
-	type AnyLayer,
-	type GroupLayer,
 	type Layer,
 	type PaletteColor,
 } from "./api.js";
@@ -17,7 +15,6 @@ import type { GradientList } from "./gradient-list.js";
 import "./gradient-list.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
-import { canNest, siblingsOf, withChildren } from "./layers.js";
 import type { LayerSettings } from "./layer-settings.js";
 import "./layer-settings.js";
 import { platforms, ratioOf, sizeOf, warningFor } from "./platforms.js";
@@ -28,8 +25,6 @@ import {
 	type Sources,
 	toFile,
 } from "./render.js";
-import type { PostPreview } from "./post-preview.js";
-import "./post-preview.js";
 import type { SavedDesigns } from "./saved-designs.js";
 import "./saved-designs.js";
 
@@ -77,10 +72,6 @@ class AdCreativeDesigner extends HTMLElement {
 			<button type="button" name="new">New</button>
 			<button type="button" name="save">Save</button>
 			<output></output>
-			<button type="button" name="preview" aria-pressed="false">Preview post</button>
-			<button type="button" name="download-all">Download all</button>
-			<button type="button" name="download">Download</button>
-			<button type="button" name="copy">Copy image</button>
 		</header>
 		<nav aria-label="Layers and saved designs">
 			<section>
@@ -88,18 +79,12 @@ class AdCreativeDesigner extends HTMLElement {
 					<li><button type="button" name="add-text">Add text</button></li>
 					<li><button type="button" name="add-image">Add image</button></li>
 				</menu>
-				<menu aria-label="Stack selected layers">
-					<li><button type="button" name="stack-column">Stack in column</button></li>
-					<li><button type="button" name="stack-row">Stack in row</button></li>
-					<li><button type="button" name="unstack">Unstack</button></li>
-				</menu>
 				<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
 				<layer-list></layer-list>
 			</section>
 			<saved-designs></saved-designs>
 		</nav>
 		<creative-board></creative-board>
-		<post-preview hidden></post-preview>
 		<aside aria-label="Settings">
 			<layer-settings></layer-settings>
 			<label>This creative's ratio <select name="image-ratio"></select></label>
@@ -113,7 +98,6 @@ class AdCreativeDesigner extends HTMLElement {
 	#settings = find<LayerSettings>(this.#root, "layer-settings");
 	#gradients = find<GradientList>(this.#root, "gradient-list");
 	#palette = find<ColorPalette>(this.#root, "color-palette");
-	#preview = find<PostPreview>(this.#root, "post-preview");
 	#colors: PaletteColor[] = [];
 	#saved = find<SavedDesigns>(this.#root, "saved-designs");
 	#file = find<HTMLInputElement>(this.#root, "input[type=file]");
@@ -163,23 +147,13 @@ class AdCreativeDesigner extends HTMLElement {
 			if (this.#mayDiscard()) this.#start(blank());
 		});
 		this.#on("save", "click", () => this.#attempt(() => this.#save()));
-		this.#on("copy", "click", () => this.#attempt(() => this.#copy()));
-		this.#on("download", "click", () =>
-			this.#attempt(() => this.#download(this.#image)),
+		this.#listen<{ index: number }>(this.#board, "copy", ({ index }) =>
+			this.#attempt(() => this.#copy(this.#design.images[index]!)),
 		);
-		this.#on("download-all", "click", () =>
-			this.#attempt(async () => {
-				for (const image of [...this.#design.images])
-					await this.#download(image);
-				this.#say(`Downloaded ${this.#design.images.length} images`);
-			}),
+		this.#listen<{ index: number }>(this.#board, "download", ({ index }) =>
+			this.#attempt(() => this.#download(this.#design.images[index]!)),
 		);
 		this.#on("add-text", "click", () => this.#addText());
-		for (const direction of ["column", "row"] as const)
-			this.#on(`stack-${direction}`, "click", () =>
-				this.#attempt(async () => this.#stack(direction)),
-			);
-		this.#on("unstack", "click", () => this.#unstack());
 		this.#on("add-image", "click", () => this.#file.click());
 		this.#file.addEventListener("change", () =>
 			this.#attempt(async () => {
@@ -210,20 +184,17 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#layers,
 			"move",
 			({ id, by }) => {
-				const siblings = siblingsOf(this.#image.layers, id) ?? [];
-				const from = siblings.findIndex((layer) => layer.id === id);
-				siblings.splice(from + by, 0, ...siblings.splice(from, 1));
+				const { layers } = this.#image;
+				const from = layers.findIndex((layer) => layer.id === id);
+				layers.splice(from + by, 0, ...layers.splice(from, 1));
 				this.#show();
 			},
 		);
 		this.#listen<{ id: string }>(this.#layers, "remove", ({ id }) => {
-			const siblings = siblingsOf(this.#image.layers, id) ?? [];
-			const [removed] = siblings.splice(
-				siblings.findIndex((layer) => layer.id === id),
-				1,
+			this.#image.layers = this.#image.layers.filter(
+				(layer) => layer.id !== id,
 			);
-			for (const layer of removed ? withChildren(removed) : [])
-				this.#selection.delete(layer.id);
+			this.#selection.delete(id);
 			this.#show();
 		});
 		this.#listen<{ id: string }>(this.#saved, "open", ({ id }) =>
@@ -264,12 +235,6 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#show();
 			} else this.#goTo(Math.min(index, images.length - 1));
 		});
-		this.#on("preview", "click", () => {
-			this.#preview.hidden = !this.#preview.hidden;
-			this.#board.hidden = !this.#preview.hidden;
-			this.#button("preview").ariaPressed = String(!this.#preview.hidden);
-			this.#show();
-		});
 		this.#listen<PaletteColor[]>(this.#palette, "change", (colors) =>
 			this.#attempt(async () =>
 				this.#showPalette((await api.savePalette(colors)).colors),
@@ -296,10 +261,6 @@ class AdCreativeDesigner extends HTMLElement {
 		name: string,
 	): Type {
 		return find<Type>(this.#root, `[name="${name}"]`);
-	}
-
-	#button(name: string): HTMLButtonElement {
-		return find<HTMLButtonElement>(this.#root, `[name="${name}"]`);
 	}
 
 	#on(name: string, type: string, listener: () => void): void {
@@ -366,7 +327,6 @@ class AdCreativeDesigner extends HTMLElement {
 				(value) => new Option(value, value),
 			),
 		);
-		this.#field("download-all").hidden = this.#design.images.length === 1;
 		for (const [name, value] of Object.entries({
 			platform,
 			ratio,
@@ -387,21 +347,8 @@ class AdCreativeDesigner extends HTMLElement {
 			selection: this.#selection,
 			heightOf: (image) => this.#heightOf(image),
 		});
-		if (!this.#preview.hidden)
-			this.#preview.show({
-				platform,
-				images: this.#design.images,
-				sources: this.#sources,
-				heightOf: (image) => this.#heightOf(image),
-			});
 		this.#layers.show(this.#image.layers, this.#selection);
-		const selected = this.#selected();
-		const child = this.#selectedChild();
-		this.#settings.show(child ? [child] : selected, Boolean(child));
-		for (const direction of ["column", "row"])
-			this.#button(`stack-${direction}`).disabled = selected.length < 2;
-		this.#button("unstack").disabled =
-			selected.length !== 1 || selected[0]?.kind !== "group";
+		this.#settings.show(this.#selected());
 		this.#gradients.show(this.#image);
 		this.#offerColors();
 	}
@@ -419,12 +366,9 @@ class AdCreativeDesigner extends HTMLElement {
 			focused.dispatchEvent(new Event("input", { bubbles: true }));
 			return;
 		}
-		const child = this.#selectedChild();
-		const chosen = child ? [child] : this.#selected();
+		const chosen = this.#selected();
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
-			if (layer.kind === "group")
-				layer.fill = { kind: "solid", color, opacity: 1 };
 		}
 		if (!chosen.length) this.#image.background.color = color;
 		this.#show();
@@ -442,8 +386,7 @@ class AdCreativeDesigner extends HTMLElement {
 			if (
 				element.shadowRoot &&
 				element !== this.#palette &&
-				element !== this.#board &&
-				element !== this.#preview
+				element !== this.#board
 			)
 				this.#offerColors(element.shadowRoot);
 	}
@@ -473,86 +416,7 @@ class AdCreativeDesigner extends HTMLElement {
 		return this.#image.layers.filter((layer) => this.#selection.has(layer.id));
 	}
 
-	#selectedChild(): AnyLayer | undefined {
-		return this.#image.layers
-			.flatMap((layer) => withChildren(layer).slice(1))
-			.find((layer) => this.#selection.has(layer.id));
-	}
-
-	#stack(direction: GroupLayer["direction"]): void {
-		const chosen = this.#selected();
-		const children = chosen.filter(canNest);
-		if (children.length !== chosen.length)
-			throw new Error("Stacks can only be nested one level deep");
-		const boxes = new Map(
-			children.map((layer) => [layer.id, this.#board.bounds(layer)]),
-		);
-		const edge = direction === "column" ? "top" : "left";
-		children.sort(
-			(a, b) => (boxes.get(a.id)?.[edge] ?? 0) - (boxes.get(b.id)?.[edge] ?? 0),
-		);
-		const all = [...boxes.values()];
-		const left = Math.min(...all.map((box) => box.left));
-		const right = Math.max(...all.map((box) => box.right));
-		const gap = 24;
-		const group: GroupLayer = {
-			kind: "group",
-			id: crypto.randomUUID(),
-			x: left,
-			y: Math.min(...all.map((box) => box.top)),
-			width:
-				direction === "column"
-					? right - left
-					: children.reduce((sum, { width }) => sum + width + gap, -gap),
-			rotation: 0,
-			direction,
-			gap,
-			padding: 0,
-			align: "center",
-			children,
-		};
-		const { layers } = this.#image;
-		const top = Math.max(...children.map((layer) => layers.indexOf(layer)));
-		layers.splice(top + 1, 0, group);
-		this.#image.layers = layers.filter((layer) => !boxes.has(layer.id));
-		this.#select(group.id);
-	}
-
-	#unstack(): void {
-		const [group] = this.#selected();
-		if (group?.kind !== "group") return;
-		const { layers } = this.#image;
-		const children = group.children as Layer[];
-		layers.splice(layers.indexOf(group), 1, ...children);
-		this.#selection = new Set(children.map((layer) => layer.id));
-		for (const child of children) {
-			child.x = 0;
-			child.y = 0;
-		}
-		this.#show();
-		const isColumn = group.direction === "column";
-		const sizes = children.map((child) => {
-			const { top, bottom } = this.#board.bounds({ ...child, rotation: 0 });
-			return { child, height: bottom - top };
-		});
-		const inner = isColumn
-			? group.width - group.padding * 2
-			: Math.max(...sizes.map(({ height }) => height));
-		const share = { start: 0, center: 0.5, end: 1 }[group.align];
-		let offset = group.padding;
-		for (const { child, height } of sizes) {
-			const across =
-				group.padding + (inner - (isColumn ? child.width : height)) * share;
-			child.x = group.x + (isColumn ? across : offset);
-			child.y = group.y + (isColumn ? offset : across);
-			offset += (isColumn ? height : child.width) + group.gap;
-		}
-		this.#show();
-	}
-
 	#select(id?: string, add = false): void {
-		const isTop = this.#image.layers.some((layer) => layer.id === id);
-		if (!isTop || this.#selectedChild()) add = false;
 		if (id && add && this.#selection.has(id)) this.#selection.delete(id);
 		else {
 			if (!add) this.#selection.clear();
@@ -666,9 +530,9 @@ class AdCreativeDesigner extends HTMLElement {
 		const content = structuredClone(design);
 		const imageIds = new Set(
 			content.images.flatMap(({ layers }) =>
-				layers
-					.flatMap(withChildren)
-					.flatMap((layer) => (layer.kind === "image" ? [layer.imageId] : [])),
+				layers.flatMap((layer) =>
+					layer.kind === "image" ? [layer.imageId] : [],
+				),
 			),
 		);
 		for (const id of imageIds)
@@ -686,7 +550,7 @@ class AdCreativeDesigner extends HTMLElement {
 		if (!this.#mayDiscard()) return;
 		const { id, ...design } = await api.getDesign(savedId);
 		for (const { layers } of design.images) {
-			for (const layer of layers.flatMap(withChildren)) {
+			for (const layer of layers) {
 				if (layer.kind !== "image" || this.#sources.has(layer.imageId))
 					continue;
 				const { mediaType, data } = await api.getImage(layer.imageId);
@@ -712,13 +576,11 @@ class AdCreativeDesigner extends HTMLElement {
 		return drawImage(image, sizeOf(this.#design, image), this.#sources);
 	}
 
-	async #copy(): Promise<void> {
+	async #copy(image: DesignImage): Promise<void> {
 		this.#say("Copying…");
-		const { width, height } = sizeOf(this.#design, this.#image);
+		const { width, height } = sizeOf(this.#design, image);
 		const { label, maxBytes } = platforms[this.#design.platform];
-		const png = this.#draw(this.#image).then((canvas) =>
-			toFile(canvas, "image/png"),
-		);
+		const png = this.#draw(image).then((canvas) => toFile(canvas, "image/png"));
 		await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 		const { size } = await png;
 		this.#say(

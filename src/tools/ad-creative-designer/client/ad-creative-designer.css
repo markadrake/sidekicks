@@ -27,12 +27,6 @@ header {
 		align-self: center;
 		text-align: end;
 	}
-
-	& button[name="copy"] {
-		background: var(--colour-accent);
-		color: var(--colour-on-accent);
-		border-color: var(--colour-accent);
-	}
 }
 
 label {
@@ -60,13 +54,8 @@ menu {
 	padding: 0;
 }
 
-creative-board,
-post-preview {
+creative-board {
 	margin-block-end: 4.5rem;
-}
-
-post-preview {
-	justify-self: center;
 }
 
 [hidden] {

@@ -1,14 +1,5 @@
-import type {
-	AnyLayer,
-	Border,
-	Fill,
-	GroupLayer,
-	ImageLayer,
-	TextLayer,
-} from "./api.js";
-import { button, find, shadow } from "./element.js";
-import type { FillEditor } from "./fill-editor.js";
-import "./fill-editor.js";
+import type { ImageLayer, Layer, TextLayer } from "./api.js";
+import { find, shadow } from "./element.js";
 
 const fonts = [
 	"Arial",
@@ -25,14 +16,10 @@ const fonts = [
 
 const edges = ["Left", "Center", "Right", "Top", "Middle", "Bottom"];
 
-const headings: Record<AnyLayer["kind"], string> = {
+const headings: Record<Layer["kind"], string> = {
 	text: "Text",
 	image: "Image",
-	group: "Group",
 };
-
-const ink = "#1d2b36";
-const solid = (color: string): Fill => ({ kind: "solid", color, opacity: 1 });
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Attributes = {
@@ -55,14 +42,6 @@ function group(...children: (Node | string)[]): HTMLDivElement {
 	return element;
 }
 
-function section(title: string, ...children: Node[]): HTMLDetailsElement {
-	const summary = document.createElement("summary");
-	summary.textContent = title;
-	const details = document.createElement("details");
-	details.append(summary, group(...children));
-	return details;
-}
-
 export class LayerSettings extends HTMLElement {
 	#root = shadow(
 		this,
@@ -72,9 +51,8 @@ export class LayerSettings extends HTMLElement {
 		<datalist id="fonts"></datalist>`,
 	);
 	#syncs: (() => void)[] = [];
-	#position: HTMLElement[] = [];
 	#text: HTMLTextAreaElement | undefined;
-	#shown: AnyLayer | undefined;
+	#shown: Layer | undefined;
 
 	constructor() {
 		super();
@@ -97,9 +75,8 @@ export class LayerSettings extends HTMLElement {
 		);
 	}
 
-	show(selected: AnyLayer[], isChild = false): void {
+	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
-		find(this.#root, "fieldset").hidden = isChild;
 		const form = find<HTMLFormElement>(this.#root, "form");
 		form.hidden = selected.length !== 1;
 		const [layer] = selected;
@@ -108,7 +85,6 @@ export class LayerSettings extends HTMLElement {
 			return;
 		}
 		if (this.#shown !== layer) this.#build(form, layer);
-		for (const element of this.#position) element.hidden = isChild;
 		this.#refresh();
 	}
 
@@ -125,13 +101,13 @@ export class LayerSettings extends HTMLElement {
 		this.dispatchEvent(new CustomEvent("edit"));
 	}
 
-	#build(form: HTMLFormElement, layer: AnyLayer): void {
+	#build(form: HTMLFormElement, layer: Layer): void {
 		this.#shown = layer;
 		this.#syncs = [];
 		this.#text = undefined;
 		const heading = document.createElement("h2");
 		heading.textContent = headings[layer.kind];
-		this.#position = [
+		const placement = [
 			this.#number(
 				"X",
 				{},
@@ -148,9 +124,6 @@ export class LayerSettings extends HTMLElement {
 					layer.y = value;
 				},
 			),
-		];
-		const placement = [
-			...this.#position,
 			this.#number(
 				"Width",
 				{ min: 1 },
@@ -174,14 +147,12 @@ export class LayerSettings extends HTMLElement {
 		);
 	}
 
-	#fields(layer: AnyLayer, placement: HTMLElement[]): HTMLElement[] {
+	#fields(layer: Layer, placement: HTMLElement[]): HTMLElement[] {
 		switch (layer.kind) {
 			case "text":
 				return this.#textFields(layer, placement);
 			case "image":
 				return this.#imageFields(layer, placement);
-			case "group":
-				return this.#groupFields(layer, placement);
 		}
 	}
 
@@ -251,38 +222,10 @@ export class LayerSettings extends HTMLElement {
 			),
 			...placement,
 			this.#placeholder(layer),
-			this.#highlights(layer),
-			this.#box(layer),
 		];
 	}
 
 	#imageFields(layer: ImageLayer, placement: HTMLElement[]): HTMLElement[] {
-		const crop = group(
-			this.#number(
-				"Height",
-				{ min: 1 },
-				() => layer.height ?? layer.width,
-				(value) => {
-					layer.height = value;
-				},
-			),
-			this.#number(
-				"Focus X",
-				{ min: 0, max: 100 },
-				() => layer.focusX ?? 50,
-				(value) => {
-					layer.focusX = value;
-				},
-			),
-			this.#number(
-				"Focus Y",
-				{ min: 0, max: 100 },
-				() => layer.focusY ?? 50,
-				(value) => {
-					layer.focusY = value;
-				},
-			),
-		);
 		return [
 			this.#number(
 				"Blur",
@@ -292,100 +235,8 @@ export class LayerSettings extends HTMLElement {
 					layer.blur = value;
 				},
 			),
-			this.#cornerRadius(layer),
 			...placement,
 			this.#placeholder(layer),
-			this.#toggle(
-				"Crop",
-				crop,
-				() => layer.height !== undefined,
-				(on) => {
-					if (on) layer.height = Math.round(layer.width);
-					else delete layer.height;
-				},
-			),
-			crop,
-			this.#borderSection(layer),
-		];
-	}
-
-	#groupFields(
-		layer: Pick<
-			GroupLayer,
-			| "direction"
-			| "gap"
-			| "padding"
-			| "align"
-			| "fill"
-			| "cornerRadius"
-			| "border"
-		>,
-		placement: HTMLElement[],
-	): HTMLElement[] {
-		const fill = group(
-			this.#fill(
-				() => layer.fill,
-				(value) => {
-					layer.fill = value;
-				},
-			),
-		);
-		return [
-			this.#select(
-				"Direction",
-				[
-					["column", "Column"],
-					["row", "Row"],
-				],
-				() => layer.direction,
-				(value) => {
-					layer.direction = value as GroupLayer["direction"];
-				},
-			),
-			this.#select(
-				"Align",
-				[
-					["start", "Start"],
-					["center", "Center"],
-					["end", "End"],
-				],
-				() => layer.align,
-				(value) => {
-					layer.align = value as GroupLayer["align"];
-				},
-			),
-			this.#number(
-				"Gap",
-				{ min: 0 },
-				() => layer.gap,
-				(value) => {
-					layer.gap = value;
-				},
-			),
-			this.#number(
-				"Padding",
-				{ min: 0 },
-				() => layer.padding,
-				(value) => {
-					layer.padding = value;
-				},
-			),
-			this.#cornerRadius(layer),
-			...placement,
-			section(
-				"Fill",
-				this.#toggle(
-					"Show fill",
-					fill,
-					() => layer.fill !== undefined,
-					(on) => {
-						if (on) layer.fill = solid("#ffffff");
-						else delete layer.fill;
-					},
-				),
-				fill,
-			),
-			this.#borderSection(layer),
 		];
 	}
 
@@ -413,144 +264,6 @@ export class LayerSettings extends HTMLElement {
 				else delete layer.placeholder;
 			},
 		);
-	}
-
-	#highlights(layer: TextLayer): HTMLElement {
-		const list = this.#list(
-			() => layer.highlights ?? [],
-			(index) => {
-				const highlight = layer.highlights?.[index];
-				const item = document.createElement("li");
-				if (!highlight) return item;
-				const phrase = document.createElement("input");
-				phrase.required = true;
-				item.append(
-					this.#bind(
-						"Phrase",
-						phrase,
-						() => highlight.text,
-						(value) => {
-							highlight.text = value;
-						},
-					),
-					button("✕", "Remove highlight", () => {
-						layer.highlights?.splice(index, 1);
-						if (!layer.highlights?.length) delete layer.highlights;
-						this.#edited();
-					}),
-					this.#fill(
-						() => highlight.fill,
-						(fill) => {
-							highlight.fill = fill;
-						},
-					),
-				);
-				return item;
-			},
-		);
-		return section(
-			"Highlights",
-			list,
-			button("Add highlight", "Add highlight", () => {
-				layer.highlights ??= [];
-				layer.highlights.push({
-					text: layer.text.trim().split(/\s+/)[0] || "text",
-					fill: solid("#0b6e4f"),
-				});
-				this.#edited();
-			}),
-		);
-	}
-
-	#box(layer: TextLayer): HTMLElement {
-		const fields = group(
-			this.#number(
-				"Padding",
-				{ min: 0 },
-				() => layer.box?.padding ?? 0,
-				(value) => {
-					if (layer.box) layer.box.padding = value;
-				},
-			),
-			this.#number(
-				"Corner radius",
-				{ min: 0 },
-				() => layer.box?.cornerRadius ?? 0,
-				(value) => {
-					if (layer.box) layer.box.cornerRadius = value;
-				},
-			),
-			group(
-				"Fill",
-				this.#fill(
-					() => layer.box?.fill,
-					(fill) => {
-						if (layer.box) layer.box.fill = fill;
-					},
-				),
-			),
-			...this.#border(() => layer.box),
-		);
-		return section(
-			"Box",
-			this.#toggle(
-				"Show box",
-				fields,
-				() => layer.box !== undefined,
-				(on) => {
-					if (on)
-						layer.box = {
-							padding: 24,
-							cornerRadius: 16,
-							fill: solid("#ffffff"),
-						};
-					else delete layer.box;
-				},
-			),
-			fields,
-		);
-	}
-
-	#cornerRadius(layer: { cornerRadius?: number }): HTMLElement {
-		return this.#number(
-			"Corner radius",
-			{ min: 0 },
-			() => layer.cornerRadius ?? 0,
-			(value) => {
-				layer.cornerRadius = value;
-			},
-		);
-	}
-
-	#borderSection(layer: { border?: Border }): HTMLElement {
-		return section("Border", ...this.#border(() => layer));
-	}
-
-	#border(owner: () => { border?: Border } | undefined): HTMLElement[] {
-		let color = owner()?.border?.color ?? ink;
-		return [
-			this.#number(
-				"Border width",
-				{ min: 0 },
-				() => owner()?.border?.width ?? 0,
-				(width) => {
-					const target = owner();
-					if (!target) return;
-					color = target.border?.color ?? color;
-					if (width > 0) target.border = { width, color };
-					else delete target.border;
-				},
-			),
-			this.#color(
-				"Border color",
-				() => owner()?.border?.color ?? color,
-				(value) => {
-					color = value;
-					const border = owner()?.border;
-					if (border) border.color = value;
-				},
-			),
-		];
 	}
 
 	#watch(
@@ -616,69 +329,6 @@ export class LayerSettings extends HTMLElement {
 		const select = document.createElement("select");
 		for (const [value, label] of options) select.add(new Option(label, value));
 		return this.#bind(text, select, get, set);
-	}
-
-	#toggle(
-		text: string,
-		fields: HTMLElement,
-		get: () => boolean,
-		set: (on: boolean) => void,
-	): HTMLLabelElement {
-		const input = document.createElement("input");
-		input.type = "checkbox";
-		input.addEventListener("input", () => {
-			set(input.checked);
-			this.#edited();
-		});
-		this.#syncs.push(() => {
-			input.checked = get();
-			fields.hidden = !input.checked;
-		});
-		const label = document.createElement("label");
-		label.append(input, text);
-		return label;
-	}
-
-	#fill(get: () => Fill | undefined, set: (fill: Fill) => void): FillEditor {
-		const editor = document.createElement("fill-editor") as FillEditor;
-		let shown: Fill | undefined;
-		editor.addEventListener("change", (event) => {
-			shown = (event as CustomEvent<Fill>).detail;
-			set(shown);
-			this.#edited();
-		});
-		this.#syncs.push(() => {
-			const fill = get();
-			if (!fill || fill === shown) return;
-			shown = fill;
-			editor.show(fill);
-		});
-		return editor;
-	}
-
-	#list(
-		keys: () => unknown[],
-		row: (index: number) => HTMLElement,
-	): HTMLUListElement {
-		const list = document.createElement("ul");
-		let shown: unknown[] = [];
-		let syncs: (() => void)[] = [];
-		this.#syncs.push(() => {
-			const next = keys();
-			if (
-				next.length !== shown.length ||
-				next.some((key, index) => key !== shown[index])
-			) {
-				shown = [...next];
-				const outer = this.#syncs;
-				syncs = [];
-				this.#syncs = syncs;
-				list.replaceChildren(...shown.map((_, index) => row(index)));
-				this.#syncs = outer;
-			}
-			for (const sync of syncs) sync();
-		});
-		return list;
 	}
 }
 

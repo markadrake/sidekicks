@@ -57,7 +57,7 @@ function checkContent({ platform, ratio, images }: Content): void {
 	if (platform === "x" && ratios.includes("1.91:1"))
 		throw new HttpError(400, "The 1.91:1 ratio is only for linkedin");
 	for (const image of images) {
-		const layers = image.layers.flatMap(withChildren);
+		const layers = image.layers;
 		if (new Set(layers.map((layer) => layer.id)).size !== layers.length)
 			throw new HttpError(400, "Layer ids must be unique within an image");
 		for (const layer of layers) {
@@ -86,14 +86,6 @@ function readImage(id: string): Schemas["ImageFile"] {
 		data: Buffer.from(row.data as Uint8Array).toString("base64"),
 	};
 }
-
-type AnyLayer =
-	Content["images"][number]["layers"][number] | Schemas["InnerGroup"];
-
-const withChildren = (layer: AnyLayer): AnyLayer[] =>
-	layer.kind === "group"
-		? [layer, ...layer.children.flatMap(withChildren)]
-		: [layer];
 
 export const handlers: HandlersFor<operations> = {
 	listDesigns: () => ({

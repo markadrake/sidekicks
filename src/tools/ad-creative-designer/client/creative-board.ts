@@ -39,7 +39,18 @@ class Creative {
 			send("remove", { index: position() }),
 		);
 		const menu = document.createElement("menu");
-		menu.append(this.#title, this.#earlier, this.#later, this.#remove);
+		menu.append(
+			this.#title,
+			button("Copy", "Copy this creative", () =>
+				send("copy", { index: position() }),
+			),
+			button("Download", "Download this creative", () =>
+				send("download", { index: position() }),
+			),
+			this.#earlier,
+			this.#later,
+			this.#remove,
+		);
 		this.item.append(menu, this.canvas);
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {

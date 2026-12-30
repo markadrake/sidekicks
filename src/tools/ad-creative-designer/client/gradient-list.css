@@ -1,6 +1,7 @@
-@import url("fill-editor.css");
-
 :host {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-inline-size: 0;
 	gap: var(--space-m);
 }
 
@@ -31,4 +32,29 @@ article {
 section {
 	display: grid;
 	gap: var(--space-s);
+}
+
+ul li {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+	gap: var(--space-s);
+	align-items: end;
+	margin-block-end: var(--space-s);
+}
+
+label {
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.85rem;
+}
+
+input[type="range"] {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	accent-color: var(--colour-accent);
+}
+
+input[type="color"] {
+	inline-size: 2.5rem;
 }

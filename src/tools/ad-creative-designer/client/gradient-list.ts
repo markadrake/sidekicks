@@ -1,6 +1,6 @@
 import type { DesignImage, Gradient } from "./api.js";
 import { button, find, shadow } from "./element.js";
-import { gradientControls, gradientOf } from "./fill-editor.js";
+import { gradientControls, gradientOf } from "./gradient-controls.js";
 
 const presets: Record<Gradient["kind"], () => Gradient> = {
 	linear: () =>

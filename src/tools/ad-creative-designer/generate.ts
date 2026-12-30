@@ -9,20 +9,13 @@ import type { components } from "./generated/api.d.ts";
 
 type Schemas = components["schemas"];
 type Design = Schemas["Design"];
-type AnyLayer =
-	Design["images"][number]["layers"][number] | Schemas["InnerGroup"];
 type Filled = Schemas["TextLayer"] | Schemas["ImageLayer"];
 
 export type ImageSource = (id: string) => Schemas["ImageFile"];
 
-const layersOf = (layer: AnyLayer): AnyLayer[] =>
-	layer.kind === "group"
-		? [layer, ...layer.children.flatMap(layersOf)]
-		: [layer];
-
 const placeholderLayers = (images: Design["images"]) =>
 	images
-		.flatMap((image) => image.layers.flatMap(layersOf))
+		.flatMap((image) => image.layers)
 		.filter(
 			(layer): layer is Filled & { placeholder: string } =>
 				(layer.kind === "text" || layer.kind === "image") &&
@@ -171,9 +164,9 @@ export async function generate(
 			data: string;
 		})[] = [];
 		for (const [index, image] of design.images.entries()) {
-			const sources = image.layers
-				.flatMap(layersOf)
-				.flatMap((layer) => (layer.kind === "image" ? [layer.imageId] : []));
+			const sources = image.layers.flatMap((layer) =>
+				layer.kind === "image" ? [layer.imageId] : [],
+			);
 			files.push(
 				await evaluate(
 					draw({
