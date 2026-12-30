@@ -39,7 +39,10 @@ export class DesignCanvas extends HTMLElement {
 		this.#stage.prepend(this.#artwork.frame);
 		this.#artwork.frame.addEventListener(
 			"load",
-			() => this.#drawSelection(),
+			() => {
+				this.#holdCenters();
+				this.#drawSelection();
+			},
 			true,
 		);
 		this.#artwork.frame.addEventListener("dragstart", (event) =>
@@ -58,7 +61,18 @@ export class DesignCanvas extends HTMLElement {
 		this.#stage.style.height = `${view.height}px`;
 		this.#stage.style.transform = `scale(${view.scale})`;
 		this.#stage.style.setProperty("--scale", String(view.scale));
+		this.#holdCenters();
 		this.#drawSelection();
+	}
+
+	#holdCenters(): void {
+		if (!this.#view) return;
+		const { image, height } = this.#view;
+		for (const layer of image.layers.filter(isPlaced)) {
+			if (layer.lockCenterX) layer.x = (canvasWidth - layer.width) / 2;
+			const own = layer.lockCenterY ? this.#sizeOf(layer).height : 0;
+			if (own) layer.y = (height - own) / 2;
+		}
 	}
 
 	bounds(layer: PlacedLayer): Bounds {

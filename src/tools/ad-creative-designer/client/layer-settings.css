@@ -24,6 +24,11 @@ fieldset {
 
 fieldset button {
 	flex: 1 0 auto;
+
+	&[aria-pressed="true"] {
+		background: var(--colour-accent);
+		color: var(--colour-on-accent);
+	}
 }
 
 legend {

@@ -22,10 +22,12 @@ const fonts = [
 	"Times New Roman",
 ];
 
-const alignments = {
-	"Center on canvas": ["Horizontally", "Vertically", "Both"],
-	"Align to edge": ["Left", "Right", "Top", "Bottom"],
-};
+const edges = ["Left", "Right", "Top", "Bottom"];
+const locks = {
+	lockCenterX: "Horizontal",
+	lockCenterY: "Vertical",
+} as const;
+type Lock = keyof typeof locks;
 
 const headings: Record<Layer["kind"], string> = {
 	text: "Text",
@@ -58,29 +60,37 @@ export class LayerSettings extends HTMLElement {
 	#root = shadow(
 		this,
 		"layer-settings.css",
-		`<nav aria-label="Alignment"></nav>
+		`<nav aria-label="Alignment">
+			<fieldset><legend>Center on canvas</legend></fieldset>
+			<fieldset><legend>Align to edge</legend></fieldset>
+		</nav>
 		<form></form>
 		<datalist id="fonts"></datalist>`,
 	);
 	#syncs: (() => void)[] = [];
+	#locks = new Map<Lock, HTMLButtonElement>();
+	#edges = new Map<string, HTMLButtonElement>();
+	#selected: PlacedLayer[] = [];
 	#text: HTMLTextAreaElement | undefined;
 	#shown: Layer | undefined;
 
 	constructor() {
 		super();
-		for (const [title, names] of Object.entries(alignments)) {
-			const fieldset = document.createElement("fieldset");
-			const legend = document.createElement("legend");
-			legend.textContent = title;
-			fieldset.append(
-				legend,
-				...names.map((name) =>
-					button(name, `${title}: ${name}`, () =>
-						this.dispatchEvent(new CustomEvent("align", { detail: name })),
-					),
-				),
+		for (const lock of ["lockCenterX", "lockCenterY"] as const) {
+			const element = button(
+				locks[lock],
+				`Lock to the ${locks[lock].toLowerCase()} center`,
+				() => this.#toggleLock(lock),
 			);
-			find(this.#root, "nav").append(fieldset);
+			this.#locks.set(lock, element);
+			find(this.#root, "fieldset").append(element);
+		}
+		for (const edge of edges) {
+			const element = button(edge, `Align to edge: ${edge}`, () =>
+				this.dispatchEvent(new CustomEvent("align", { detail: edge })),
+			);
+			this.#edges.set(edge, element);
+			find(this.#root, "fieldset:last-child").append(element);
 		}
 		find(this.#root, "datalist").append(
 			...fonts.map((font) => new Option(font, font)),
@@ -93,7 +103,9 @@ export class LayerSettings extends HTMLElement {
 
 	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
-		find(this.#root, "nav").hidden = !selected.some(isPlaced);
+		this.#selected = selected.filter(isPlaced);
+		find(this.#root, "nav").hidden = !this.#selected.length;
+		this.#showLocks();
 		const form = find<HTMLFormElement>(this.#root, "form");
 		form.hidden = selected.length !== 1;
 		const [layer] = selected;
@@ -103,6 +115,30 @@ export class LayerSettings extends HTMLElement {
 		}
 		if (this.#shown !== layer) this.#build(form, layer);
 		this.#refresh();
+	}
+
+	#isLocked(lock: Lock): boolean {
+		return (
+			this.#selected.length > 0 && this.#selected.every((layer) => layer[lock])
+		);
+	}
+
+	#showLocks(): void {
+		for (const [lock, element] of this.#locks)
+			element.ariaPressed = String(this.#isLocked(lock));
+		for (const [edge, element] of this.#edges)
+			element.disabled = this.#isLocked(
+				edge === "Left" || edge === "Right" ? "lockCenterX" : "lockCenterY",
+			);
+	}
+
+	#toggleLock(lock: Lock): void {
+		const isLocked = this.#isLocked(lock);
+		for (const layer of this.#selected) {
+			if (isLocked) delete layer[lock];
+			else layer[lock] = true;
+		}
+		this.#edited();
 	}
 
 	focusText(): void {
@@ -129,17 +165,17 @@ export class LayerSettings extends HTMLElement {
 			return;
 		}
 		const placement = [
-			this.#number(
+			this.#position(
 				"X",
-				{},
+				() => Boolean(layer.lockCenterX),
 				() => layer.x,
 				(value) => {
 					layer.x = value;
 				},
 			),
-			this.#number(
+			this.#position(
 				"Y",
-				{},
+				() => Boolean(layer.lockCenterY),
 				() => layer.y,
 				(value) => {
 					layer.y = value;
@@ -346,6 +382,19 @@ export class LayerSettings extends HTMLElement {
 		if (min !== undefined) input.min = String(min);
 		if (max !== undefined) input.max = String(max);
 		return this.#bind(text, input, get, (value) => set(Number(value)));
+	}
+
+	#position(
+		text: string,
+		isLocked: () => boolean,
+		get: () => number,
+		set: (value: number) => void,
+	): HTMLLabelElement {
+		const label = this.#number(text, {}, get, set);
+		this.#syncs.push(() => {
+			find<HTMLInputElement>(label, "input").disabled = isLocked();
+		});
+		return label;
 	}
 
 	#color(

@@ -417,6 +417,14 @@
 						"type": "string",
 						"description": "Marks the layer as replaceable and names it, such as headline. generateImages fills placeholders by name.",
 						"minLength": 1
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
 					}
 				}
 			},
@@ -474,6 +482,14 @@
 						"type": "string",
 						"description": "Marks the layer as replaceable and names it, such as headline. generateImages fills placeholders by name.",
 						"minLength": 1
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
 					}
 				}
 			},

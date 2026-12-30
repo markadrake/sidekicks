@@ -322,9 +322,9 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#design = design;
 		this.#current = 0;
 		this.#selection.clear();
-		this.#markSaved();
 		this.#say("");
 		this.#show();
+		this.#markSaved();
 	}
 
 	#show(): void {
@@ -551,8 +551,6 @@ class AdCreativeDesigner extends HTMLElement {
 		const centerY = (height - top - bottom) / 2;
 		const shifts: Record<string, [x: number, y: number]> = {
 			Left: [-left, 0],
-			Horizontally: [centerX, 0],
-			Vertically: [0, centerY],
 			Both: [centerX, centerY],
 			Right: [canvasWidth - right, 0],
 			Top: [0, -top],

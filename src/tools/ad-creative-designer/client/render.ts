@@ -74,8 +74,9 @@ function paintLayer(
 	}
 	Object.assign(element.style, {
 		position: "absolute",
-		left: `${layer.x}px`,
-		top: `${layer.y}px`,
+		left: layer.lockCenterX ? "50%" : `${layer.x}px`,
+		top: layer.lockCenterY ? "50%" : `${layer.y}px`,
+		translate: `${layer.lockCenterX ? "-50%" : "0"} ${layer.lockCenterY ? "-50%" : "0"}`,
 		boxSizing: "border-box",
 		width: `${layer.width}px`,
 		margin: "0",
