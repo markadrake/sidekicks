@@ -1,0 +1,9 @@
+{
+	"command": [
+		"grok",
+		"--prompt-file",
+		"{prompt_file}",
+		"--permission-mode",
+		"bypassPermissions"
+	]
+}

@@ -1,0 +1,20 @@
+...@styles
+direction: down
+
+work: "Builder changes code\nInside its worktree only" {class: builder}
+check: "npm run check" {
+  class: group
+  grid-rows: 1
+  fix: "Fixers\nStrip comments,\nformat with tabs" {class: plain}
+  gen: "Generate\nTypes from each\nOpenAPI spec" {class: plain}
+  types: "Type check" {class: plain}
+  lint: "Lint\nBiome" {class: plain}
+  client: "Build\nBrowser files" {class: plain}
+  tests: "Tests" {class: plain}
+  fix -> gen -> types -> lint -> client -> tests
+}
+pass: "Everything passes\nReady to hand off" {class: builder}
+
+work -> check
+check -> pass
+work <- check: Something fails

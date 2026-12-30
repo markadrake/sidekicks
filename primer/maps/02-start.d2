@@ -1,0 +1,13 @@
+...@styles
+direction: down
+
+name: "Checks the branch name\nfeature, fix, chore or docs, then a short name" {class: builder}
+fetch: "Fetches main from GitHub" {class: builder}
+tree: "Creates a worktree in .worktrees\nOn a new branch cut from that main" {class: builder}
+deps: "Installs dependencies there" {class: builder}
+path: "Prints the folder to work in" {class: builder}
+refuse: "Refuses and stops\nBad name, or the branch or folder exists" {class: plain}
+
+name -> fetch -> tree -> deps -> path
+name -> refuse
+tree -> refuse

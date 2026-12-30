@@ -1,0 +1,19 @@
+...@styles
+direction: down
+
+tag: "CI: Queue goes on" {class: plain}
+runner: "A computer GitHub lends" {
+  class: group
+  rebase: "Puts the change on top\nof today's main" {class: queue}
+  check: "Runs npm run check\nFixers first, on that exact commit" {class: queue}
+  save: "Saves any fixes\nas one commit" {class: queue}
+  push: "Moves main to that commit" {class: queue}
+  rebase -> check -> save -> push
+}
+landed: "Landed\nLabel removed, comment with the commit" {class: plain}
+rejected: "Rejected\nLabel removed, comment says why" {class: plain}
+
+tag -> runner
+runner.push -> landed
+runner.rebase -> rejected: Conflict
+runner.check -> rejected: Checks fail

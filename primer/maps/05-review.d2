@@ -1,0 +1,23 @@
+...@styles
+direction: down
+
+run: "You run npm run review" {class: you}
+pick: "Takes the oldest pull request\nwith CI: Review" {class: plain}
+folder: "Makes a fresh folder\nholding that branch" {class: plain}
+skill: "The reviewer runs the review skill there" {
+  class: group
+  grid-rows: 1
+  own: "Forms its own view\nbefore reading the author's" {class: reviewer}
+  outside: "Looks outside\nthe changed lines" {class: reviewer}
+  proof: "Counts a finding only\nif a run proves it" {class: reviewer}
+  own -> outside -> proof
+}
+report: "Posts the report\non the pull request" {class: plain}
+ready: "Ready\nCI: Queue goes on" {class: queue}
+again: "Not ready, first time\nBack to the builder" {class: builder}
+triage: "Not ready, second time\nCI: Triage goes on" {class: you}
+
+run -> pick -> folder -> skill -> report
+report -> ready
+report -> again
+report -> triage

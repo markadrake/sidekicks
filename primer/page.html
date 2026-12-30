@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to work with sidekicks</title>
+{{style}}
+</head>
+<body>
+<header>
+<h1>How to work with sidekicks</h1>
+<p>You give a task in words. A builder, a reviewer and a script carry it to <code>main</code>. You are asked back in only when they cannot settle something.</p>
+</header>
+
+<nav aria-label="Sections">
+<ol>
+<li><a href="#loop">The loop</a></li>
+<li><a href="#task">You give a task</a></li>
+<li><a href="#start">The builder starts work</a></li>
+<li><a href="#build">The builder builds and proves it</a></li>
+<li><a href="#hand-off">The builder hands off</a></li>
+<li><a href="#review">The reviewer gives a verdict</a></li>
+<li><a href="#land">The queue lands it</a></li>
+<li><a href="#labels">Labels</a></li>
+<li><a href="#repo">What is in the repo</a></li>
+</ol>
+</nav>
+
+<main>
+
+<section id="loop">
+<h2>The loop</h2>
+<p>Each box is one step. Select a box to jump to its section.</p>
+<table>
+<caption>Who does each step</caption>
+<tbody>
+<tr><th scope="row" data-who="you">You</th><td>Give the task, run the review, settle what the others cannot</td></tr>
+<tr><th scope="row" data-who="builder">The builder</th><td>Claude. Writes the change and proves it</td></tr>
+<tr><th scope="row" data-who="reviewer">The reviewer</th><td>Grok. Judges the finished change</td></tr>
+<tr><th scope="row" data-who="queue">The queue</th><td>A script on GitHub. Lands the change on <code>main</code></td></tr>
+</tbody>
+</table>
+<figure>{{map:00-overview}}</figure>
+</section>
+
+<section id="task">
+<h2>1. You give a task</h2>
+<p>Say what you want in a chat with Claude. Claude is the builder. Before it decides anything you did not specify, it reads the judgment skills.</p>
+<p>Say how to start and how to hand off in the same message.</p>
+<pre><code>Add a word count tool.
+Start with npm run start-work.
+When npm run check passes, open a pull request and label it CI: Review.</code></pre>
+<figure>{{map:01-task}}</figure>
+</section>
+
+<section id="start">
+<h2>2. The builder starts work</h2>
+<p>One command gives the builder a clean folder of its own, on a new branch cut from the latest <code>main</code> on GitHub.</p>
+<pre><code>npm run start-work -- feature/word-count</code></pre>
+<p>Branch names are a type, a slash and a short name. The types are <code>feature</code>, <code>fix</code>, <code>chore</code> and <code>docs</code>.</p>
+<figure>{{map:02-start}}</figure>
+</section>
+
+<section id="build">
+<h2>3. The builder builds and proves it</h2>
+<p>The builder works only inside its worktree. Work counts as done when one command passes.</p>
+<pre><code>npm run check</code></pre>
+<p>Problems that code can fix are fixed and never reported. Comments are stripped and files are formatted with tabs before anything is checked.</p>
+<figure>{{map:03-build}}</figure>
+</section>
+
+<section id="hand-off">
+<h2>4. The builder hands off</h2>
+<p>The builder opens a pull request and puts <code>CI: Review</code> on it. That label says the work is finished and it is the reviewer's turn. The builder is done at this point.</p>
+<pre><code>git push -u origin feature/word-count
+gh pr create --base main --fill
+gh pr edit --add-label "CI: Review"</code></pre>
+<figure>{{map:04-hand-off}}</figure>
+</section>
+
+<section id="review">
+<h2>5. The reviewer gives a verdict</h2>
+<p>One command reviews the oldest pull request that carries <code>CI: Review</code>.</p>
+<pre><code>npm run review</code></pre>
+<p>It makes a fresh folder holding that branch and starts the reviewer there. The reviewer is whatever command <code>reviewer.json</code> names, which is Grok in this repo. It follows the review skill in <code>.agents/skills/review</code>: a finding counts only if a run proves it, and there are two rounds at most.</p>
+<p>The report is posted on the pull request, and the verdict sets the label. If anything fails along the way, the labels are left alone.</p>
+<figure>{{map:05-review}}</figure>
+</section>
+
+<section id="land">
+<h2>6. The queue lands it</h2>
+<p>The queue starts by itself when <code>CI: Queue</code> goes on a pull request. It is a script with no agent behind it, and it is the only thing meant to write to <code>main</code>. It checks the change again on top of today's <code>main</code>, because what was reviewed may no longer be what lands.</p>
+<figure>{{map:06-land}}</figure>
+</section>
+
+<section id="labels">
+<h2>Labels</h2>
+<p>A label says whose turn it is. A pull request carries one at most.</p>
+<figure>{{map:07-labels}}</figure>
+<table>
+<thead>
+<tr><th scope="col">Label</th><th scope="col">Who puts it on</th><th scope="col">Whose turn</th><th scope="col">Who takes it off</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">None</th><td></td><td>The builder</td><td></td></tr>
+<tr><th scope="row"><code>CI: Review</code></th><td>The builder, when it is done</td><td>The reviewer</td><td>The review command, once the verdict is in</td></tr>
+<tr><th scope="row"><code>CI: Queue</code></th><td>The review command, on a verdict of ready</td><td>The queue</td><td>The queue, when it lands or rejects</td></tr>
+<tr><th scope="row"><code>CI: Triage</code></th><td>The review command, on a second verdict of not ready</td><td>You</td><td>You</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="repo">
+<h2>What is in the repo</h2>
+<p>Text holds judgment. Code enforces everything that can be enforced.</p>
+<figure>{{map:08-repo}}</figure>
+<table>
+<thead>
+<tr><th scope="col">Folder</th><th scope="col">What it holds</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>src/server</code></th><td>The app's server</td></tr>
+<tr><th scope="row"><code>src/client</code></th><td>What the browser shows</td></tr>
+<tr><th scope="row"><code>.agents/skills</code></th><td>The skills agents read</td></tr>
+<tr><th scope="row"><code>.checks</code></th><td>The comment stripper and the tests</td></tr>
+<tr><th scope="row"><code>.scripts</code></th><td>The commands below</td></tr>
+<tr><th scope="row"><code>.github/workflows</code></th><td>The queue</td></tr>
+<tr><th scope="row"><code>primer</code></th><td>This page and its maps</td></tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr><th scope="col">Command</th><th scope="col">What it does</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>npm run start-work -- &lt;branch&gt;</code></th><td>Creates a worktree and branch from the latest <code>main</code></td></tr>
+<tr><th scope="row"><code>npm run check</code></th><td>Runs the fixers, then generates types, checks types, lints, builds and tests</td></tr>
+<tr><th scope="row"><code>npm run fix</code></th><td>Strips comments and formats files</td></tr>
+<tr><th scope="row"><code>npm run review</code></th><td>Reviews the oldest pull request waiting for review and sets its label</td></tr>
+<tr><th scope="row"><code>npm start</code></th><td>Runs the app on this computer</td></tr>
+<tr><th scope="row"><code>npm run primer</code></th><td>Rebuilds this page from the maps in <code>primer/maps</code></td></tr>
+</tbody>
+</table>
+</section>
+
+</main>
+</body>
+</html>

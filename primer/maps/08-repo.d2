@@ -1,0 +1,28 @@
+...@styles
+grid-columns: 3
+
+judgment: "Judgment: text that agents read" {
+  class: group
+  grid-columns: 1
+  dp: "design-principles\nRules and defaults for decisions" {class: plain}
+  pg: "project-goals\nWhat success is and what done means" {class: plain}
+  er: "empirical-research\nCheck a new idea with a run" {class: plain}
+  rv: "review\nHow the reviewer works" {class: plain}
+  su: "setup\nFill in or adjust the first three" {class: plain}
+}
+mechanics: "Mechanics: code that enforces" {
+  class: group
+  grid-columns: 1
+  sw: "npm run start-work\nWorktree and branch from main" {class: plain}
+  fix: "npm run fix\nStrip comments, format with tabs" {class: plain}
+  check: "npm run check\nFixers, then every check" {class: plain}
+  rv: "npm run review\nRuns the reviewer, sets the label" {class: plain}
+  mq: "merge-queue workflow\nLands a change or rejects it" {class: plain}
+}
+labels: "Labels: whose turn it is" {
+  class: group
+  grid-columns: 1
+  r: "CI: Review\nThe reviewer" {class: reviewer}
+  q: "CI: Queue\nThe queue" {class: queue}
+  t: "CI: Triage\nYou" {class: you}
+}

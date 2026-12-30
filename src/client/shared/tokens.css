@@ -1,0 +1,15 @@
+:root {
+	--colour-surface: #fdf6e3;
+	--colour-text: #1d2b36;
+	--colour-accent: #0b6e4f;
+	--colour-on-accent: #ffffff;
+	--space-s: 0.5rem;
+	--space-m: 1rem;
+	--space-l: 2rem;
+}
+
+body {
+	font-family: system-ui, sans-serif;
+	color: var(--colour-text);
+	margin: var(--space-l);
+}
