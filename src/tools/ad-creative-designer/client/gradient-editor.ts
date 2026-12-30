@@ -8,7 +8,7 @@ import {
 	removeStop,
 	toPosition,
 } from "./gradient.js";
-import { toCss } from "./render.js";
+import { angleOf, type Box, lineOf, toCss, turnTo } from "./gradient-line.js";
 
 export class GradientEditor extends HTMLElement {
 	#root = shadow(
@@ -31,11 +31,12 @@ export class GradientEditor extends HTMLElement {
 	#opacity = this.#input("opacity");
 	#remove = find<HTMLButtonElement>(this.#root, "button");
 	#gradient: Gradient | undefined;
+	#box: Box = { width: 1, height: 1 };
 
 	constructor() {
 		super();
 		this.#on(this.#angle, (gradient, value) => {
-			if (gradient.kind === "linear") gradient.angle = Number(value);
+			turnTo(gradient, this.#box, Number(value));
 		});
 		this.#on(this.#color, (gradient, value) => {
 			activeStop(gradient).color = value;
@@ -53,16 +54,17 @@ export class GradientEditor extends HTMLElement {
 		this.#bar.addEventListener("keydown", (event) => this.#nudge(event));
 	}
 
-	show(gradient: Gradient): void {
+	show(gradient: Gradient, box: Box): void {
+		this.#box = box;
 		this.#gradient = gradient;
 		const { stops } = gradient;
 		const active = activeStop(gradient);
 		const isLinear = gradient.kind === "linear";
 		find(this.#root, "label").hidden = !isLinear;
 		if (isLinear) {
-			this.#fill(this.#angle, String(gradient.angle));
-			find(this.#root, "span").textContent =
-				`Angle ${Math.round(gradient.angle)}°`;
+			const angle = angleOf(lineOf(gradient, box));
+			this.#fill(this.#angle, String(angle));
+			find(this.#root, "span").textContent = `Angle ${Math.round(angle)}°`;
 		}
 		this.#fill(this.#color, active.color);
 		this.#fill(this.#position, String(Math.round(active.position)));
@@ -70,7 +72,7 @@ export class GradientEditor extends HTMLElement {
 		this.#remove.disabled = stops.length <= fewestStops;
 		this.#bar.style.setProperty(
 			"--gradient",
-			toCss({ kind: "linear", angle: 90, stops }),
+			toCss({ kind: "linear", angle: 90, stops }, box),
 		);
 		while (this.#bar.children.length > stops.length)
 			this.#bar.lastElementChild?.remove();
@@ -112,7 +114,7 @@ export class GradientEditor extends HTMLElement {
 	#change(action: (gradient: Gradient) => void): void {
 		if (!this.#gradient) return;
 		action(this.#gradient);
-		this.show(this.#gradient);
+		this.show(this.#gradient, this.#box);
 		this.dispatchEvent(new CustomEvent("edit"));
 	}
 

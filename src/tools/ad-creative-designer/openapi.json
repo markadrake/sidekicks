@@ -832,6 +832,30 @@
 						"items": {
 							"$ref": "#/components/schemas/GradientStop"
 						}
+					},
+					"line": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["startX", "startY", "endX", "endY"],
+						"description": "Where the first and last positions sit, as percents of the box. Replaces the angle. Leave out to span the whole box at the angle.",
+						"properties": {
+							"startX": {
+								"type": "number",
+								"description": "Percent of the box width"
+							},
+							"startY": {
+								"type": "number",
+								"description": "Percent of the box height"
+							},
+							"endX": {
+								"type": "number",
+								"description": "Percent of the box width"
+							},
+							"endY": {
+								"type": "number",
+								"description": "Percent of the box height"
+							}
+						}
 					}
 				}
 			},
@@ -850,9 +874,22 @@
 						"items": {
 							"$ref": "#/components/schemas/GradientStop"
 						}
+					},
+					"centerX": {
+						"type": "number",
+						"description": "Center, as a percent of the box width. 50 when left out."
+					},
+					"centerY": {
+						"type": "number",
+						"description": "Center, as a percent of the box height. 50 when left out."
+					},
+					"reach": {
+						"type": "number",
+						"minimum": 1,
+						"description": "How far the colors spread from the center, as a percent of half the box. 100 when left out."
 					}
 				},
-				"description": "Runs from the center of the ellipse to its edge"
+				"description": "Runs outward from its center; by default to the edge of the ellipse"
 			},
 			"Palette": {
 				"type": "object",

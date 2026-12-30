@@ -1,4 +1,5 @@
-import type { DesignImage, Gradient, Layer, TextLayer } from "./api.js";
+import type { DesignImage, Layer, TextLayer } from "./api.js";
+import { hex, toCss } from "./gradient-line.js";
 import type { Size } from "./platforms.js";
 
 export const canvasWidth = 1080;
@@ -21,23 +22,6 @@ function createLayer({ id, kind }: Layer): HTMLElement {
 
 const reuse = (element: HTMLElement | null | undefined, layer: Layer) =>
 	element?.dataset.kind === layer.kind ? element : createLayer(layer);
-
-const hex = (color: string, opacity: number) =>
-	`${color}${Math.round(opacity * 255)
-		.toString(16)
-		.padStart(2, "0")}`;
-
-export function toCss(gradient: Gradient): string {
-	const stops = [...gradient.stops]
-		.sort((a, b) => a.position - b.position)
-		.map(
-			({ color, opacity, position }) => `${hex(color, opacity)} ${position}%`,
-		)
-		.join(", ");
-	if (gradient.kind === "linear")
-		return `linear-gradient(${gradient.angle}deg, ${stops})`;
-	return `radial-gradient(50% 50%, ${stops})`;
-}
 
 export const topOf = (layer: Layer, height: number) =>
 	layer.kind === "text" && layer.growUp ? layer.y - height : layer.y;
@@ -150,7 +134,7 @@ function paintLayer(
 			break;
 		case "gradient":
 			element.style.height = `${layer.height}px`;
-			element.style.backgroundImage = toCss(layer.gradient);
+			element.style.backgroundImage = toCss(layer.gradient, layer);
 			if (layer.gradient.kind === "radial") element.style.borderRadius = "50%";
 	}
 }

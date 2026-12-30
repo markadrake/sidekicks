@@ -1,6 +1,7 @@
 import type { DesignImage, GradientLayer, Layer } from "./api.js";
 import { find, shadow } from "./element.js";
 import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
+import { type End, lineOf, moveEnd, type Point } from "./gradient-line.js";
 import {
 	Artwork,
 	canvasWidth,
@@ -9,7 +10,6 @@ import {
 	topOf,
 } from "./render.js";
 
-type Point = { x: number; y: number };
 export type View = {
 	image: DesignImage;
 	height: number;
@@ -55,20 +55,17 @@ function rotate({ x, y }: Point, degrees: number): Point {
 }
 
 const pinDistance = 30;
+const tipClearance = 18;
 
-function axisOf({ x, y, width, height, gradient }: GradientLayer) {
-	const center = { x: x + width / 2, y: y + height / 2 };
-	if (gradient.kind === "radial")
-		return { start: center, direction: { x: 1, y: 0 }, length: width / 2 };
-	const angle = (gradient.angle * Math.PI) / 180;
-	const direction = { x: Math.sin(angle), y: -Math.cos(angle) };
-	const length = Math.abs(width * direction.x) + Math.abs(height * direction.y);
+function axisOf(layer: GradientLayer) {
+	const { start, end } = lineOf(layer.gradient, layer);
+	const length = Math.hypot(end.x - start.x, end.y - start.y);
 	return {
-		start: {
-			x: center.x - (direction.x * length) / 2,
-			y: center.y - (direction.y * length) / 2,
+		start: { x: layer.x + start.x, y: layer.y + start.y },
+		direction: {
+			x: (end.x - start.x) / length,
+			y: (end.y - start.y) / length,
 		},
-		direction,
 		length,
 	};
 }
@@ -201,12 +198,30 @@ export class DesignCanvas extends HTMLElement {
 							handle.dataset.end = String(end);
 							handle.style.left = `${(side + 1) * 50}%`;
 							handle.style.top = `${(end + 1) * 50}%`;
+							if (this.#isUnderTip(layer, width, height, side, end))
+								handle.style.margin = `calc(${end * tipClearance}px / var(--scale)) 0 0 calc(${side * tipClearance}px / var(--scale))`;
 							box.append(handle);
 						}
 						if (layer.kind === "gradient") box.append(...this.#guide(layer));
 					}
 					return box;
 				}),
+		);
+	}
+
+	#isUnderTip(
+		layer: Layer,
+		width: number,
+		height: number,
+		side: number,
+		end: number,
+	): boolean {
+		if (layer.kind !== "gradient") return false;
+		const { start, end: finish } = lineOf(layer.gradient, layer);
+		const x = ((side + 1) * width) / 2;
+		const y = ((end + 1) * height) / 2;
+		return [start, finish].some(
+			(tip) => Math.hypot(tip.x - x, tip.y - y) * this.#scale < tipClearance,
 		);
 	}
 
@@ -230,12 +245,13 @@ export class DesignCanvas extends HTMLElement {
 		line.style.rotate = turn;
 		const [first, last] =
 			gradient.kind === "linear" ? ["Start", "End"] : ["Center", "Edge"];
-		const label = gradient.kind === "linear" ? "turn" : "label";
 		const active = activeStop(gradient);
 		return [
 			line,
-			spot(label, "", at(0, -pinDistance), first),
-			spot(label, "", at(1, -pinDistance), last),
+			spot("tip", "start", at(0, 0)),
+			spot("tip", "end", at(1, 0)),
+			spot("tip", "start", at(0, -pinDistance), first),
+			spot("tip", "end", at(1, -pinDistance), last),
 			...gradient.stops.map((stop, index) => {
 				const pin = spot(
 					"stop",
@@ -272,17 +288,15 @@ export class DesignCanvas extends HTMLElement {
 			});
 			return true;
 		}
-		if (target.dataset.turn !== undefined && gradient.kind === "linear") {
-			const center = {
-				x: layer.x + layer.width / 2,
-				y: layer.y + layer.height / 2,
-			};
-			const angleTo = ({ x, y }: Point) =>
-				(Math.atan2(y - center.y, x - center.x) * 180) / Math.PI;
-			const grabbed = gradient.angle - angleTo(from);
-			this.#track(event, (point) => {
-				gradient.angle = (Math.round(angleTo(point) + grabbed) + 720) % 360;
-			});
+		const tip = target.dataset.tip as End | undefined;
+		if (tip) {
+			const held = lineOf(gradient, layer)[tip];
+			this.#track(event, (point) =>
+				moveEnd(gradient, layer, tip, {
+					x: held.x + point.x - from.x,
+					y: held.y + point.y - from.y,
+				}),
+			);
 			return true;
 		}
 		if (target.dataset.line === undefined) return false;

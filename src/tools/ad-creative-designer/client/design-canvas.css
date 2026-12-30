@@ -81,8 +81,7 @@ aside {
 		z-index: 1;
 	}
 
-	& [data-turn],
-	& [data-label] {
+	& [data-tip] {
 		position: absolute;
 		translate: -50% -50%;
 		padding: calc(2px / var(--scale)) calc(7px / var(--scale));
@@ -92,10 +91,16 @@ aside {
 		font-size: calc(11px / var(--scale));
 		line-height: 1.4;
 		white-space: nowrap;
-	}
-
-	& [data-turn] {
 		pointer-events: auto;
 		cursor: grab;
+
+		&:empty {
+			box-sizing: border-box;
+			inline-size: calc(16px / var(--scale));
+			block-size: calc(16px / var(--scale));
+			padding: 0;
+			border: calc(3px / var(--scale)) solid #ffffff;
+			box-shadow: 0 0 calc(4px / var(--scale)) #000000;
+		}
 	}
 }

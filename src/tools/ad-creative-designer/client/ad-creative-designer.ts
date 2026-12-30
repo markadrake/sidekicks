@@ -23,6 +23,7 @@ import {
 	pickStop,
 	removeStop,
 } from "./gradient.js";
+import { History } from "./history.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
@@ -50,6 +51,13 @@ const blank = (): Design => ({
 	ratio: "4:5",
 	images: [blankImage()],
 });
+
+const toRounded = (content: object) =>
+	JSON.stringify(content, (_, value) =>
+		typeof value === "number" ? Math.round(value * 1000) / 1000 : value,
+	);
+
+const stateOf = ({ id, ...content }: Design) => toRounded(content);
 
 const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
@@ -130,6 +138,7 @@ class AdCreativeDesigner extends HTMLElement {
 	#current = 0;
 	#selection = new Set<string>();
 	#sources: Sources = new Map();
+	#history = new History(() => stateOf(this.#design));
 	#found: PaletteColor[] = [];
 	#foundIn = "";
 	#savedState = JSON.stringify(this.#design);
@@ -345,8 +354,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#isChanged(): boolean {
-		const { id, ...content } = this.#design;
-		return JSON.stringify(content) !== this.#savedState;
+		return stateOf(this.#design) !== this.#savedState;
 	}
 
 	#mayDiscard(): boolean {
@@ -354,8 +362,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#markSaved(): void {
-		const { id, ...content } = this.#design;
-		this.#savedState = JSON.stringify(content);
+		this.#savedState = stateOf(this.#design);
 	}
 
 	#start(design: Design): void {
@@ -365,6 +372,7 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#say("");
 		this.#show();
 		this.#markSaved();
+		this.#history.start();
 	}
 
 	#show(): void {
@@ -405,6 +413,7 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#layers.show(this.#image.layers, this.#selection);
 		this.#settings.show(this.#selected());
 		this.#offerColors();
+		this.#history.record();
 		this.#attempt(() => this.#findColors());
 	}
 
@@ -479,7 +488,65 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#show();
 	}
 
+	#travel(direction: "undo" | "redo"): void {
+		const wasTyping = this.#settings.isTyping();
+		const state = this.#history.step(direction);
+		if (!state) {
+			this.#say(`Nothing to ${direction}`);
+			return;
+		}
+		const before = this.#design.images;
+		const { images, ...rest }: Design = JSON.parse(state);
+		const known = before.map(toRounded);
+		const free = new Set(before);
+		const same = images.map((image) => {
+			const index = known.indexOf(toRounded(image));
+			const match = before[index];
+			return match && free.delete(match) ? match : undefined;
+		});
+		let changed = -1;
+		const restored = images.map((image, index) => {
+			const match = same[index];
+			if (match) return match;
+			changed = changed < 0 ? index : changed;
+			const reused = before[index];
+			if (!reused || !free.delete(reused)) return image;
+			for (const key of Object.keys(reused))
+				delete reused[key as keyof DesignImage];
+			return Object.assign(reused, image);
+		});
+		const shown = this.#image;
+		Object.assign(this.#design, rest, { images: restored });
+		const current = restored.indexOf(shown);
+		const target =
+			changed >= 0
+				? changed
+				: current >= 0
+					? current
+					: Math.min(this.#current, restored.length - 1);
+		const moved = target !== this.#current;
+		this.#current = target;
+		const ids = new Set(this.#image.layers.map(({ id }) => id));
+		this.#selection = new Set([...this.#selection].filter((id) => ids.has(id)));
+		this.#say(direction === "undo" ? "Undone" : "Redone");
+		this.#show();
+		if (moved) this.#board.reveal(target);
+		if (wasTyping) this.#settings.keepTyping();
+	}
+
 	#press(event: KeyboardEvent): void {
+		const key = event.key.toLowerCase();
+		if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+			const isRedo = key === "y" ? !event.metaKey : event.shiftKey;
+			if (
+				(key === "z" || (key === "y" && isRedo)) &&
+				!event.composedPath().includes(this.#palette)
+			) {
+				event.preventDefault();
+				this.#travel(isRedo ? "redo" : "undo");
+			}
+			return;
+		}
 		if (event.key !== "Delete" && event.key !== "Backspace") return;
 		if (event.metaKey || event.ctrlKey || event.altKey) return;
 		const target = event.composedPath()[0];
@@ -655,10 +722,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const content = structuredClone(design);
 		await this.#upload(content.images);
 		design.id = (await api.saveDesign(content)).id;
-		if (this.#design === design) {
-			const { id, ...saved } = content;
-			this.#savedState = JSON.stringify(saved);
-		}
+		if (this.#design === design) this.#savedState = stateOf(content);
 		this.#say("Saved");
 		await this.#list();
 	}

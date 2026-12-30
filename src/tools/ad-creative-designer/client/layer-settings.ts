@@ -148,6 +148,18 @@ export class LayerSettings extends HTMLElement {
 		this.#text?.select();
 	}
 
+	isTyping(): boolean {
+		return this.#text !== undefined && this.#root.activeElement === this.#text;
+	}
+
+	keepTyping(): void {
+		this.#text?.focus();
+		this.#text?.setSelectionRange(
+			this.#text.value.length,
+			this.#text.value.length,
+		);
+	}
+
 	#refresh(): void {
 		for (const sync of this.#syncs) sync();
 	}
@@ -222,7 +234,7 @@ export class LayerSettings extends HTMLElement {
 	#gradient(layer: GradientLayer): HTMLElement {
 		const editor = document.createElement("gradient-editor") as GradientEditor;
 		editor.addEventListener("edit", () => this.#edited());
-		this.#syncs.push(() => editor.show(layer.gradient));
+		this.#syncs.push(() => editor.show(layer.gradient, layer));
 		return editor;
 	}
 
