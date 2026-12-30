@@ -111,7 +111,7 @@ function resize(
 	} else {
 		if (!sizes[design.ratio]) design.ratio = "4:5";
 		for (const image of design.images)
-			if (image.ratio && !sizes[image.ratio]) image.ratio = "4:5";
+			if (image.ratio && !sizes[image.ratio]) delete image.ratio;
 	}
 	heights().forEach((height, index) => {
 		const growth = height - (before[index] ?? 0);

@@ -47,3 +47,16 @@ test("colored words are found again in a replaced text", () => {
 	]);
 	assert.deepEqual(followWords(parts, text, "Something else"), []);
 });
+
+test("colored words stay on their letters when lower case is longer", () => {
+	const before = "İ Hello (now)";
+	const colored = colorRange(colorRange(undefined, 2, 7, red), 8, 13, blue);
+	for (const [after, expected] of [
+		[before, ["Hello", "(now)"]],
+		["İİ HELLO (NOW)", ["HELLO", "(NOW)"]],
+	] as const)
+		assert.deepEqual(
+			words(after, followWords(colored, before, after)),
+			expected,
+		);
+});

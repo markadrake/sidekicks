@@ -1,4 +1,4 @@
-import type { Design, DesignImage } from "./api.js";
+import type { Design, DesignImage, ImageFile } from "./api.js";
 import { ratioOf, sizeOf } from "./platforms.js";
 import { canvasHeight } from "./render.js";
 
@@ -9,14 +9,20 @@ type Copied = {
 	image: DesignImage;
 	ratio: Design["ratio"];
 	height: number;
+	files: Record<string, ImageFile>;
 };
 
-export function toText(design: Design, image: DesignImage): string {
+export function toText(
+	design: Design,
+	image: DesignImage,
+	files: Copied["files"],
+): string {
 	const copied: Copied = {
 		kind,
 		image,
 		ratio: ratioOf(design, image),
 		height: canvasHeight(sizeOf(design, image)),
+		files,
 	};
 	return JSON.stringify(copied);
 }

@@ -54,6 +54,9 @@ export function followEdit(
 	);
 }
 
+const anyCase = (words: string) =>
+	new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "giu");
+
 export function followWords(
 	parts: Parts,
 	before: string,
@@ -61,11 +64,12 @@ export function followWords(
 ): TextPart[] {
 	let from = 0;
 	return inOrder(parts ?? []).flatMap((part) => {
-		const words = before.slice(part.start, part.end);
-		const start = after.toLowerCase().indexOf(words.toLowerCase(), from);
-		if (start < 0) return [];
-		from = start + words.length;
-		return [{ ...part, start, end: from }];
+		const words = anyCase(before.slice(part.start, part.end));
+		words.lastIndex = from;
+		const found = words.exec(after);
+		if (!found) return [];
+		from = words.lastIndex;
+		return [{ ...part, start: found.index, end: from }];
 	});
 }
 

@@ -84,6 +84,9 @@ function toImageFile(source: string): ImageFile {
 	};
 }
 
+const toSource = ({ mediaType, data }: ImageFile) =>
+	`data:${mediaType};base64,${data}`;
+
 const imageIdsOf = (images: DesignImage[]) => [
 	...new Set(
 		images.flatMap(({ layers }) =>
@@ -793,19 +796,18 @@ class AdCreativeDesigner extends HTMLElement {
 	async #load(images: DesignImage[]): Promise<void> {
 		for (const id of imageIdsOf(images)) {
 			if (this.#sources.has(id)) continue;
-			const { mediaType, data } = await api.getImage(id);
-			this.#sources.set(id, `data:${mediaType};base64,${data}`);
+			this.#sources.set(id, toSource(await api.getImage(id)));
 		}
 	}
 
 	async #copyCreative(image: DesignImage): Promise<void> {
-		const text = toText(this.#design, image);
-		const ready = this.#upload([image]).then(
-			() => new Blob([text], { type: "text/plain" }),
+		const files = Object.fromEntries(
+			imageIdsOf([image]).map((id) => [
+				id,
+				toImageFile(this.#sources.get(id)!),
+			]),
 		);
-		await navigator.clipboard.write([
-			new ClipboardItem({ "text/plain": ready }),
-		]);
+		await navigator.clipboard.writeText(toText(this.#design, image, files));
 		this.#say("Creative copied. Open any design and press ⌘V to paste it.");
 	}
 
@@ -813,11 +815,14 @@ class AdCreativeDesigner extends HTMLElement {
 		image,
 		ratio,
 		height,
+		files,
 	}: NonNullable<ReturnType<typeof fromText>>): Promise<void> {
 		const design = this.#design;
 		const { sizes, label, maxImages } = platforms[design.platform];
 		if (design.images.length >= maxImages)
 			throw new Error(`${label} allows ${maxImages} creatives in one post`);
+		for (const [id, file] of Object.entries(files ?? {}))
+			if (!this.#sources.has(id)) this.#sources.set(id, toSource(file));
 		await this.#load([image]);
 		if (this.#design !== design) return;
 		if (ratio === design.ratio || !sizes[ratio]) delete image.ratio;

@@ -68,20 +68,24 @@ const photo = (imageId: string) => ({
 	blur: 0,
 	placeholder: "photo",
 });
-async function save() {
+async function save(ratio = "1.91:1", secondRatio = "1:1") {
 	const { id: imageId } = (await call("images", picture("#f4b342"))).body;
 	const background = { kind: "solid", color: "#102040" };
 	const { body } = await call("designs", {
 		title: "Été: Launch!",
 		description: "",
 		platform: "linkedin",
-		ratio: "1.91:1",
+		ratio,
 		images: [
 			{
 				background,
 				layers: [text("a", "headline", "Hello"), photo(imageId)],
 			},
-			{ background, ratio: "1:1", layers: [text("b", "headline", "Again")] },
+			{
+				background,
+				ratio: secondRatio,
+				layers: [text("b", "headline", "Again")],
+			},
 		],
 	});
 	return { id: body.id as string, imageId: imageId as string };
@@ -160,4 +164,22 @@ test("finished images are written", {
 			assert.ok(image.bytes <= 5_000_000);
 		}
 	}
+});
+
+test("a ratio the new platform lacks falls back to the design's ratio", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const { id } = await save("16:9", "1.91:1");
+	const reply = await call("generate", { id, values: [], platform: "x" });
+	assert.equal(reply.status, 200, reply.body.error);
+	assert.deepEqual(
+		reply.body.images.map(
+			({ width, height }: { width: number; height: number }) => [width, height],
+		),
+		[
+			[4096, 2304],
+			[4096, 2304],
+		],
+	);
 });
