@@ -447,6 +447,13 @@
 								"description": "Canvas units the backdrop reaches past the text while fading out, such as 60"
 							}
 						}
+					},
+					"parts": {
+						"type": "array",
+						"description": "Words that do not use the layer's color. Must not overlap. When generateImages replaces the text, a part stays on its words if the new text contains them.",
+						"items": {
+							"$ref": "#/components/schemas/TextPart"
+						}
 					}
 				}
 			},
@@ -1054,6 +1061,53 @@
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"SolidColor": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["kind", "color"],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["solid"]
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color, such as #0b6e4f",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					}
+				}
+			},
+			"TextPart": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["start", "end", "fill"],
+				"description": "Words with their own color",
+				"properties": {
+					"start": {
+						"type": "integer",
+						"minimum": 0,
+						"description": "Position of the first character, counted from 0"
+					},
+					"end": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "Position just after the last character"
+					},
+					"fill": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/SolidColor"
+							},
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
 					}
 				}
 			}

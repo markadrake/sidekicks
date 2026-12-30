@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { HttpError } from "../../server/tool.ts";
 import { withBrowser } from "./browser.ts";
 import { platforms, sizeOf } from "./client/platforms.ts";
+import { followWords } from "./client/text-parts.ts";
 import type { components } from "./generated/api.d.ts";
 
 type Schemas = components["schemas"];
@@ -69,7 +70,11 @@ function fill(
 		if (found.kind === "image") stored(value, imageSource);
 		for (const layer of layers) {
 			if (layer.placeholder !== placeholder) continue;
-			if (layer.kind === "text" && found.kind === "text") layer.text = value;
+			if (layer.kind === "text" && found.kind === "text") {
+				if (layer.parts)
+					layer.parts = followWords(layer.parts, layer.text, value);
+				layer.text = value;
+			}
 			if (layer.kind === "image" && found.kind === "image")
 				layer.imageId = value;
 		}

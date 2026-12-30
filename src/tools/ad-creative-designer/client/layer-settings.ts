@@ -9,6 +9,9 @@ import type { FocalPoint } from "./focal-point.js";
 import "./focal-point.js";
 import type { GradientEditor } from "./gradient-editor.js";
 import "./gradient-editor.js";
+import type { TextColors } from "./text-colors.js";
+import "./text-colors.js";
+import { followEdit } from "./text-parts.js";
 
 const fonts = [
 	"Arial",
@@ -75,6 +78,7 @@ export class LayerSettings extends HTMLElement {
 	#edges = new Map<string, HTMLButtonElement>();
 	#selected: Layer[] = [];
 	#text: HTMLTextAreaElement | undefined;
+	#colors: TextColors | undefined;
 	#shown: Layer | undefined;
 
 	constructor() {
@@ -148,6 +152,10 @@ export class LayerSettings extends HTMLElement {
 		this.#text?.select();
 	}
 
+	pickForWords(color: string): boolean {
+		return this.#shown?.kind === "text" && Boolean(this.#colors?.pick(color));
+	}
+
 	isTyping(): boolean {
 		return this.#text !== undefined && this.#root.activeElement === this.#text;
 	}
@@ -173,6 +181,7 @@ export class LayerSettings extends HTMLElement {
 		this.#shown = layer;
 		this.#syncs = [];
 		this.#text = undefined;
+		this.#colors = undefined;
 		const heading = document.createElement("h2");
 		heading.textContent = headings[layer.kind];
 		const placement = [
@@ -253,15 +262,24 @@ export class LayerSettings extends HTMLElement {
 		const text = document.createElement("textarea");
 		text.required = true;
 		this.#text = text;
+		const colors = document.createElement("text-colors") as TextColors;
+		this.#colors = colors;
+		colors.watch(text);
+		colors.addEventListener("edit", () => this.#edited());
+		this.#syncs.push(() => colors.show(layer));
 		return [
 			this.#bind(
 				"Text",
 				text,
 				() => layer.text,
 				(value) => {
+					const parts = followEdit(layer.parts, layer.text, value);
 					layer.text = value;
+					if (parts.length) layer.parts = parts;
+					else delete layer.parts;
 				},
 			),
+			colors,
 			this.#font(layer),
 			this.#select(
 				"Weight",

@@ -447,6 +447,8 @@ class AdCreativeDesigner extends HTMLElement {
 			focused.dispatchEvent(new Event("input", { bubbles: true }));
 			return;
 		}
+		if (this.#selection.size === 1 && this.#settings.pickForWords(color))
+			return;
 		const chosen = this.#selected().filter((layer) => layer.kind !== "image");
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;

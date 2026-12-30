@@ -1,6 +1,7 @@
 import type { DesignImage, Layer, TextLayer } from "./api.js";
 import { hex, toCss } from "./gradient-line.js";
 import type { Size } from "./platforms.js";
+import { splitText } from "./text-parts.js";
 
 export const canvasWidth = 1080;
 export const canvasHeight = ({ width, height }: Size) =>
@@ -52,6 +53,22 @@ function fadeBehind(
 	return element;
 }
 
+function wordsOf(layer: TextLayer): (Node | string)[] {
+	return splitText(layer.text, layer.parts).map(({ text, fill }) => {
+		if (!fill) return text;
+		const words = document.createElement("span");
+		words.textContent = text;
+		if (fill.kind === "solid") words.style.color = fill.color;
+		else
+			Object.assign(words.style, {
+				backgroundImage: toCss(fill, { width: 100, height: 100 }),
+				backgroundClip: "text",
+				color: "transparent",
+			});
+		return words;
+	});
+}
+
 function paintText(
 	element: HTMLElement,
 	layer: TextLayer,
@@ -59,13 +76,13 @@ function paintText(
 ): void {
 	if (layer.fade) {
 		const text = document.createElement("span");
-		text.textContent = layer.text;
+		text.append(...wordsOf(layer));
 		text.style.display = "block";
 		text.style.transform = element.style.transform;
 		element.style.transform = "";
 		element.style.isolation = "isolate";
 		element.replaceChildren(fadeBehind(layer, layer.fade, height), text);
-	} else element.textContent = layer.text;
+	} else element.replaceChildren(...wordsOf(layer));
 	Object.assign(element.style, {
 		fontFamily: `${JSON.stringify(layer.font)}, sans-serif`,
 		fontSize: `${layer.size}px`,
