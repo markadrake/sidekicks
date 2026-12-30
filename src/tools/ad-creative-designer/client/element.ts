@@ -36,3 +36,14 @@ export function find<Type extends HTMLElement = HTMLElement>(
 	if (!element) throw new Error(`${selector} is missing`);
 	return element;
 }
+
+export function icon(path: string): SVGSVGElement {
+	const namespace = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(namespace, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("aria-hidden", "true");
+	const shape = document.createElementNS(namespace, "path");
+	shape.setAttribute("d", path);
+	svg.append(shape);
+	return svg;
+}

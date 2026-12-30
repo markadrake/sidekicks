@@ -1,6 +1,6 @@
 import type { DesignImage, Layer } from "./api.js";
 import { DesignCanvas } from "./design-canvas.js";
-import { button, find, shadow } from "./element.js";
+import { button, find, icon, shadow } from "./element.js";
 import { canvasWidth, type Sources } from "./render.js";
 
 export type Board = {
@@ -13,22 +13,11 @@ export type Board = {
 	heightOf: (image: DesignImage) => number;
 };
 
-const roomAround = { width: 64, height: 88 };
+const roomAround = { width: 64, height: 144 };
 
 const copyIcon =
 	"M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15";
 const downloadIcon = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
-
-function icon(path: string): SVGSVGElement {
-	const namespace = "http://www.w3.org/2000/svg";
-	const svg = document.createElementNS(namespace, "svg");
-	svg.setAttribute("viewBox", "0 0 24 24");
-	svg.setAttribute("aria-hidden", "true");
-	const shape = document.createElementNS(namespace, "path");
-	shape.setAttribute("d", path);
-	svg.append(shape);
-	return svg;
-}
 
 class Creative {
 	readonly canvas = new DesignCanvas();

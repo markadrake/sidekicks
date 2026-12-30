@@ -7,7 +7,7 @@
 
 p {
 	grid-row: 1;
-	padding: var(--space-s) var(--space-m);
+	padding: var(--space-s) 3.5rem;
 	background: #fff3cd;
 
 	&:empty {
@@ -23,6 +23,7 @@ ol {
 	gap: var(--space-m);
 	overflow: auto;
 	padding: var(--space-m);
+	padding-block-end: 4.5rem;
 
 	& > button {
 		flex: none;
@@ -31,10 +32,6 @@ ol {
 		&:last-child {
 			inline-size: 9rem;
 		}
-	}
-
-	& > li:only-of-type + button {
-		margin-inline-end: calc(-9rem - var(--space-m));
 	}
 }
 
@@ -51,17 +48,6 @@ li {
 			outline: 3px solid var(--colour-accent);
 			outline-offset: 3px;
 		}
-	}
-
-	& svg {
-		display: block;
-		inline-size: 1.15rem;
-		block-size: 1.15rem;
-		fill: none;
-		stroke: currentcolor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
 	}
 
 	& span {

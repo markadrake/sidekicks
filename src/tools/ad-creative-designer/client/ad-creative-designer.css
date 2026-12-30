@@ -1,32 +1,69 @@
 :host {
+	--left: 17rem;
+	--right: 18rem;
 	position: fixed;
 	inset: 0;
 	display: grid;
-	grid-template: auto minmax(0, 1fr) / 17rem minmax(0, 1fr) 18rem;
+	grid-template: auto minmax(0, 1fr) / var(--left) minmax(0, 1fr) var(--right);
 	background: var(--colour-surface);
 	font-size: 0.9rem;
 }
 
+:host([data-hide-left]) {
+	--left: 0rem;
+
+	& nav,
+	& header [name="new"],
+	& header [name="save"] {
+		display: none;
+	}
+}
+
+:host([data-hide-right]) {
+	--right: 0rem;
+
+	& aside {
+		display: none;
+	}
+}
+
 header {
-	grid-column: 1 / -1;
+	grid-area: 1 / 1;
+	z-index: 2;
 	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-s);
-	align-items: end;
+	gap: 0.25rem;
 	padding: var(--space-s) var(--space-m);
-	border-block-end: 1px solid
-		color-mix(in srgb, var(--colour-text) 20%, transparent);
 
-	& input[name="description"] {
-		inline-size: 12rem;
+	& [name="toggle-left"] {
+		margin-inline-start: auto;
 	}
 
-	& output {
-		flex: 1;
-		min-inline-size: 0;
-		align-self: center;
-		text-align: end;
+	&:has([name="toggle-right"]) {
+		grid-column: 3;
 	}
+
+	:host([data-hide-left]) &:has([name="toggle-left"]),
+	:host([data-hide-right]) &:has([name="toggle-right"]) {
+		grid-column: 2;
+		padding: var(--space-s);
+	}
+
+	:host([data-hide-left]) &:has([name="toggle-left"]) {
+		justify-self: start;
+	}
+
+	:host([data-hide-right]) &:has([name="toggle-right"]) {
+		justify-self: end;
+	}
+}
+
+output {
+	grid-area: 2 / 2;
+	z-index: 1;
+	place-self: end start;
+	max-inline-size: max(10rem, calc(50vw - var(--left) - 5.5rem));
+	padding: var(--space-m);
+	pointer-events: none;
 }
 
 label {
@@ -37,12 +74,12 @@ label {
 
 nav,
 aside {
+	grid-row: 2;
 	display: grid;
 	gap: var(--space-l);
 	align-content: start;
 	overflow: auto;
-	padding: var(--space-m);
-	padding-block-end: 5rem;
+	padding: var(--space-s) var(--space-m) 5rem;
 }
 
 menu {
@@ -54,8 +91,25 @@ menu {
 	padding: 0;
 }
 
+aside {
+	grid-column: 3;
+}
+
+fieldset {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-s);
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	& label:has(input) {
+		grid-column: 1 / -1;
+	}
+}
+
 creative-board {
-	margin-block-end: 4.5rem;
+	grid-area: 1 / 2 / -1;
 }
 
 [hidden] {

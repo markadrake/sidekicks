@@ -14,7 +14,7 @@ import { fromText, toText } from "./copied-creative.js";
 import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
-import { find, shadow } from "./element.js";
+import { find, icon, shadow } from "./element.js";
 import {
 	activeStop,
 	fewestStops,
@@ -59,6 +59,12 @@ const toRounded = (content: object) =>
 
 const stateOf = ({ id, ...content }: Design) => toRounded(content);
 
+const paneIcons = {
+	left: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18",
+	right:
+		"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18",
+};
+
 const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 function readAsDataUrl(file: Blob): Promise<string> {
@@ -98,15 +104,17 @@ class AdCreativeDesigner extends HTMLElement {
 		this,
 		"ad-creative-designer.css",
 		`<header>
-			<label>Platform <select name="platform"></select></label>
-			<label>Ratio <select name="ratio"></select></label>
-			<label>Title <input name="title"></label>
-			<label>Description <input name="description" placeholder="What this design is good for"></label>
 			<button type="button" name="new">New</button>
 			<button type="button" name="save">Save</button>
-			<output></output>
+			<button type="button" name="toggle-left"></button>
 		</header>
 		<nav aria-label="Layers and saved designs">
+			<fieldset aria-label="Design">
+				<label>Title <input name="title"></label>
+				<label>Description <input name="description" placeholder="What this design is good for"></label>
+				<label>Platform <select name="platform"></select></label>
+				<label>Ratio <select name="ratio"></select></label>
+			</fieldset>
 			<section>
 				<menu>
 					<li><button type="button" name="add-text">Add text</button></li>
@@ -120,6 +128,8 @@ class AdCreativeDesigner extends HTMLElement {
 			<saved-designs></saved-designs>
 		</nav>
 		<creative-board></creative-board>
+		<output></output>
+		<header><button type="button" name="toggle-right"></button></header>
 		<aside aria-label="Settings">
 			<layer-settings></layer-settings>
 			<label>This creative's ratio <select name="image-ratio"></select></label>
@@ -179,6 +189,7 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#show();
 		});
 
+		for (const side of ["left", "right"] as const) this.#addToggle(side);
 		this.#on("new", "click", () => {
 			if (this.#mayDiscard()) this.#start(blank());
 		});
@@ -325,6 +336,23 @@ class AdCreativeDesigner extends HTMLElement {
 		name: string,
 	): Type {
 		return find<Type>(this.#root, `[name="${name}"]`);
+	}
+
+	#addToggle(side: keyof typeof paneIcons): void {
+		const toggle = find<HTMLButtonElement>(
+			this.#root,
+			`[name="toggle-${side}"]`,
+		);
+		const label = (isHidden: boolean) => {
+			toggle.title = `${isHidden ? "Show" : "Hide"} the ${side} pane`;
+			toggle.ariaLabel = toggle.title;
+			toggle.ariaExpanded = String(!isHidden);
+		};
+		toggle.append(icon(paneIcons[side]));
+		toggle.addEventListener("click", () =>
+			label(this.toggleAttribute(`data-hide-${side}`)),
+		);
+		label(false);
 	}
 
 	#on(name: string, type: string, listener: () => void): void {
