@@ -109,8 +109,9 @@ function resize(
 			if (image.ratio && !sizes[image.ratio]) image.ratio = "4:5";
 	}
 	heights().forEach((height, index) => {
-		const shift = (height - (before[index] ?? 0)) / 2;
-		for (const layer of design.images[index]?.layers ?? []) layer.y += shift;
+		const growth = height - (before[index] ?? 0);
+		for (const layer of design.images[index]?.layers ?? [])
+			layer.y += layer.kind === "text" && layer.growUp ? growth : growth / 2;
 	});
 }
 

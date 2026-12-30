@@ -1,7 +1,13 @@
 import type { DesignImage, GradientLayer, Layer } from "./api.js";
 import { find, shadow } from "./element.js";
 import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
-import { Artwork, canvasWidth, rotationOf, type Sources } from "./render.js";
+import {
+	Artwork,
+	canvasWidth,
+	rotationOf,
+	type Sources,
+	topOf,
+} from "./render.js";
 
 type Point = { x: number; y: number };
 export type View = {
@@ -25,11 +31,20 @@ const sides = [
 	[-1, 0],
 	[1, 0],
 ] as const;
-const handles = {
-	text: sides,
-	image: corners,
-	gradient: [...corners, ...sides, [0, -1], [0, 1]],
-} as const;
+const ends = [
+	[0, -1],
+	[0, 1],
+] as const;
+
+function handlesOf(layer: Layer) {
+	if (layer.kind === "text") return sides;
+	if (layer.kind === "gradient") return [...corners, ...sides, ...ends];
+	return [
+		...(layer.fullWidth || layer.fullHeight ? [] : corners),
+		...(layer.fullWidth ? [] : sides),
+		...(layer.fullHeight ? [] : ends),
+	];
+}
 
 function rotate({ x, y }: Point, degrees: number): Point {
 	const angle = (degrees * Math.PI) / 180;
@@ -114,10 +129,22 @@ export class DesignCanvas extends HTMLElement {
 		if (!this.#view) return;
 		const { image, height } = this.#view;
 		for (const layer of image.layers) {
+			if (layer.kind === "image" && layer.fullWidth) {
+				layer.x = 0;
+				layer.width = canvasWidth;
+			}
+			if (layer.kind === "image" && layer.fullHeight) {
+				layer.y = 0;
+				layer.height = height;
+			}
 			if (layer.lockCenterX) layer.x = (canvasWidth - layer.width) / 2;
 			const own = layer.lockCenterY ? this.#sizeOf(layer).height : 0;
-			if (own) layer.y = (height - own) / 2;
+			if (own) this.#setTop(layer, (height - own) / 2, own);
 		}
+	}
+
+	#setTop(layer: Layer, top: number, height: number): void {
+		layer.y += top - topOf(layer, height);
 	}
 
 	bounds(layer: Layer): Bounds {
@@ -128,13 +155,17 @@ export class DesignCanvas extends HTMLElement {
 		const halfWidth = (layer.width * cos + height * sin) / 2;
 		const halfHeight = (layer.width * sin + height * cos) / 2;
 		const x = layer.x + layer.width / 2;
-		const y = layer.y + height / 2;
+		const y = topOf(layer, height) + height / 2;
 		return {
 			left: x - halfWidth,
 			right: x + halfWidth,
 			top: y - halfHeight,
 			bottom: y + halfHeight,
 		};
+	}
+
+	heightOf(layer: Layer): number {
+		return this.#sizeOf(layer).height;
 	}
 
 	#sizeOf(layer: Layer): { width: number; height: number } {
@@ -158,13 +189,13 @@ export class DesignCanvas extends HTMLElement {
 					const box = document.createElement("div");
 					Object.assign(box.style, {
 						left: `${layer.x}px`,
-						top: `${layer.y}px`,
+						top: `${topOf(layer, height)}px`,
 						width: `${width}px`,
 						height: `${height}px`,
 						transform: `rotate(${rotationOf(layer)}deg)`,
 					});
 					if (selection.size === 1) {
-						for (const [side, end] of handles[layer.kind]) {
+						for (const [side, end] of handlesOf(layer)) {
 							const handle = document.createElement("span");
 							handle.dataset.side = String(side);
 							handle.dataset.end = String(end);
@@ -358,31 +389,36 @@ export class DesignCanvas extends HTMLElement {
 		const { width } = layer;
 		const rotation = rotationOf(layer);
 		const { height } = this.#sizeOf(layer);
-		const anchorEnd = end === 0 ? -1 : -end;
+		const isAnchoredBelow = layer.kind === "text" && layer.growUp;
+		const anchorEnd = end === 0 ? (isAnchoredBelow ? 1 : -1) : -end;
 		const corner = rotate(
 			{ x: (-side * width) / 2, y: (anchorEnd * height) / 2 },
 			rotation,
 		);
 		const anchor = {
 			x: layer.x + width / 2 + corner.x,
-			y: layer.y + height / 2 + corner.y,
+			y: topOf(layer, height) + height / 2 + corner.y,
 		};
 		return (point) => {
 			const drag = rotate(
 				{ x: point.x - from.x, y: point.y - from.y },
 				-rotation,
 			);
-			if (layer.kind === "image") {
+			if (layer.kind === "image" && side && end) {
 				const factor =
 					1 +
 					(drag.x * side * width + drag.y * end * height) /
 						(width ** 2 + height ** 2);
 				layer.width = Math.max(minimumSize, width * factor);
+				if (layer.height) layer.height = (layer.width * height) / width;
 			} else {
 				const growth = layer.lockCenterX ? 2 : 1;
 				layer.width = Math.max(minimumSize, width + side * drag.x * growth);
 			}
-			if (layer.kind === "gradient") {
+			if (
+				layer.kind === "gradient" ||
+				(layer.kind === "image" && !end !== !side)
+			) {
 				const growth = layer.lockCenterY ? 2 : 1;
 				layer.height = Math.max(minimumSize, height + end * drag.y * growth);
 			}
@@ -395,7 +431,7 @@ export class DesignCanvas extends HTMLElement {
 				rotation,
 			);
 			layer.x = anchor.x + center.x - layer.width / 2;
-			layer.y = anchor.y + center.y - newHeight / 2;
+			this.#setTop(layer, anchor.y + center.y - newHeight / 2, newHeight);
 		};
 	}
 }

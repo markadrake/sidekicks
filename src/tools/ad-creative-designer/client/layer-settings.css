@@ -24,7 +24,9 @@ fieldset {
 
 fieldset button {
 	flex: 1 0 auto;
+}
 
+button {
 	&[aria-pressed="true"] {
 		background: var(--colour-accent);
 		color: var(--colour-on-accent);

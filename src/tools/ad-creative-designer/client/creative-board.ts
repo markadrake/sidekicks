@@ -152,11 +152,19 @@ export class CreativeBoard extends HTMLElement {
 	}
 
 	bounds(layer: Layer) {
+		return this.#canvas().bounds(layer);
+	}
+
+	heightOf(layer: Layer): number {
+		return this.#canvas().heightOf(layer);
+	}
+
+	#canvas(): DesignCanvas {
 		const { images = [], current = 0 } = this.#board ?? {};
 		const image = images[current];
 		const creative = image && this.#creatives.get(image);
 		if (!creative) throw new Error("No creative is open");
-		return creative.canvas.bounds(layer);
+		return creative.canvas;
 	}
 
 	#send(name: string, detail: object): void {

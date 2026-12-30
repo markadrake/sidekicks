@@ -6,6 +6,7 @@ import {
 	type ImageFile,
 	type Layer,
 	type PaletteColor,
+	type TextLayer,
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
@@ -205,6 +206,14 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		for (const element of [this.#board, this.#settings])
 			this.#listen(element, "edit", () => this.#show());
+		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
+		this.#listen<TextLayer>(this.#settings, "grow-up", (layer) => {
+			const height = this.#board.heightOf(layer);
+			layer.y += layer.growUp ? -height : height;
+			if (layer.growUp) delete layer.growUp;
+			else layer.growUp = true;
+			this.#show();
+		});
 		this.#listen<string>(this.#settings, "align", (edge) => this.#align(edge));
 		this.#listen<{ id: string; by: number }>(
 			this.#layers,
@@ -509,8 +518,9 @@ class AdCreativeDesigner extends HTMLElement {
 		const before = images.map((image) => this.#heightOf(image));
 		change(this.#design);
 		images.forEach((image, index) => {
-			const shift = (this.#heightOf(image) - (before[index] ?? 0)) / 2;
-			for (const layer of image.layers) layer.y += shift;
+			const growth = this.#heightOf(image) - (before[index] ?? 0);
+			for (const layer of image.layers)
+				layer.y += layer.kind === "text" && layer.growUp ? growth : growth / 2;
 		});
 		this.#show();
 	}

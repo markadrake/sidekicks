@@ -39,8 +39,47 @@ export function toCss(gradient: Gradient): string {
 	return `radial-gradient(50% 50%, ${stops})`;
 }
 
-function paintText(element: HTMLElement, layer: TextLayer): void {
-	element.textContent = layer.text;
+export const topOf = (layer: Layer, height: number) =>
+	layer.kind === "text" && layer.growUp ? layer.y - height : layer.y;
+
+function fadeBehind(
+	layer: TextLayer,
+	{ color, extra }: NonNullable<TextLayer["fade"]>,
+	height: number,
+): HTMLElement {
+	const reachesBottom = layer.growUp && !layer.lockCenterY;
+	const left = layer.lockCenterX ? (canvasWidth - layer.width) / 2 : layer.x;
+	const clear = hex(color, 0);
+	const element = document.createElement("span");
+	Object.assign(element.style, {
+		position: "absolute",
+		zIndex: "-1",
+		left: `${-left}px`,
+		width: `${canvasWidth}px`,
+		top: `${-extra}px`,
+		bottom: `${reachesBottom ? layer.y - height : -extra}px`,
+		backgroundImage: `linear-gradient(${clear}, ${color} ${extra}px, ${
+			reachesBottom ? color : `${color} calc(100% - ${extra}px), ${clear}`
+		})`,
+		pointerEvents: "none",
+	});
+	return element;
+}
+
+function paintText(
+	element: HTMLElement,
+	layer: TextLayer,
+	height: number,
+): void {
+	if (layer.fade) {
+		const text = document.createElement("span");
+		text.textContent = layer.text;
+		text.style.display = "block";
+		text.style.transform = element.style.transform;
+		element.style.transform = "";
+		element.style.isolation = "isolate";
+		element.replaceChildren(fadeBehind(layer, layer.fade, height), text);
+	} else element.textContent = layer.text;
 	Object.assign(element.style, {
 		fontFamily: `${JSON.stringify(layer.font)}, sans-serif`,
 		fontSize: `${layer.size}px`,
@@ -63,13 +102,19 @@ function paintLayer(
 	element: HTMLElement,
 	layer: Layer,
 	sources: Sources,
+	height: number,
 ): void {
 	element.removeAttribute("style");
+	const shiftY = layer.lockCenterY
+		? "-50%"
+		: layer.kind === "text" && layer.growUp
+			? "-100%"
+			: "0";
 	Object.assign(element.style, {
 		position: "absolute",
 		left: layer.lockCenterX ? "50%" : `${layer.x}px`,
 		top: layer.lockCenterY ? "50%" : `${layer.y}px`,
-		translate: `${layer.lockCenterX ? "-50%" : "0"} ${layer.lockCenterY ? "-50%" : "0"}`,
+		translate: `${layer.lockCenterX ? "-50%" : "0"} ${shiftY}`,
 		boxSizing: "border-box",
 		width: `${layer.width}px`,
 		margin: "0",
@@ -77,11 +122,27 @@ function paintLayer(
 	});
 	switch (layer.kind) {
 		case "text":
-			paintText(element, layer);
+			paintText(element, layer, height);
 			break;
 		case "image":
 			setSource(element, sources.get(layer.imageId) ?? "");
-			element.style.height = "auto";
+			Object.assign(element.style, {
+				height: layer.height ? `${layer.height}px` : "auto",
+				objectFit: layer.fit ?? "cover",
+				maxWidth: "none",
+			});
+			if (layer.fullWidth)
+				Object.assign(element.style, {
+					left: "0",
+					width: "100%",
+					translate: `0 ${shiftY}`,
+				});
+			if (layer.fullHeight)
+				Object.assign(element.style, {
+					top: "0",
+					height: "100%",
+					translate: element.style.translate.replace(/ .*/, ""),
+				});
 			element.style.filter = layer.blur ? `blur(${layer.blur}px)` : "";
 			break;
 		case "gradient":
@@ -128,7 +189,7 @@ export class Artwork {
 			elements.set(layer.id, element);
 			if (this.frame.children[index] !== element)
 				this.frame.insertBefore(element, this.frame.children[index] ?? null);
-			paintLayer(element, layer, sources);
+			paintLayer(element, layer, sources, height);
 		});
 		while (this.frame.children.length > image.layers.length)
 			this.frame.lastElementChild?.remove();

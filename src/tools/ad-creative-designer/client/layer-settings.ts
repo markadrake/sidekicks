@@ -66,6 +66,7 @@ export class LayerSettings extends HTMLElement {
 		<form></form>
 		<datalist id="fonts"></datalist>`,
 	);
+	heightOf: (layer: Layer) => number = () => 0;
 	#syncs: (() => void)[] = [];
 	#locks = new Map<Lock, HTMLButtonElement>();
 	#edges = new Map<string, HTMLButtonElement>();
@@ -162,7 +163,10 @@ export class LayerSettings extends HTMLElement {
 		const placement = [
 			this.#position(
 				"X",
-				() => Boolean(layer.lockCenterX),
+				() =>
+					Boolean(
+						layer.lockCenterX || (layer.kind === "image" && layer.fullWidth),
+					),
 				() => layer.x,
 				(value) => {
 					layer.x = value;
@@ -170,19 +174,23 @@ export class LayerSettings extends HTMLElement {
 			),
 			this.#position(
 				"Y",
-				() => Boolean(layer.lockCenterY),
+				() =>
+					Boolean(
+						layer.lockCenterY || (layer.kind === "image" && layer.fullHeight),
+					),
 				() => layer.y,
 				(value) => {
 					layer.y = value;
 				},
 			),
-			this.#number(
+			this.#position(
 				"Width",
-				{ min: 1 },
+				() => layer.kind === "image" && Boolean(layer.fullWidth),
 				() => layer.width,
 				(value) => {
 					layer.width = value;
 				},
+				1,
 			),
 			layer.kind === "gradient"
 				? this.#number(
@@ -291,8 +299,59 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 			...placement,
+			this.#toggle(
+				"Grow upward",
+				() => Boolean(layer.growUp),
+				() => this.dispatchEvent(new CustomEvent("grow-up", { detail: layer })),
+			),
+			this.#toggle(
+				"Fade behind text",
+				() => Boolean(layer.fade),
+				() => {
+					if (layer.fade) delete layer.fade;
+					else layer.fade = { color: "#000000", extra: 60 };
+					this.#edited();
+				},
+			),
+			this.#fadeFields(layer),
 			this.#placeholder(layer),
 		];
+	}
+
+	#fadeFields(layer: TextLayer): HTMLElement {
+		const fields = group(
+			this.#color(
+				"Fade color",
+				() => layer.fade?.color ?? "#000000",
+				(value) => {
+					if (layer.fade) layer.fade.color = value;
+				},
+			),
+			this.#number(
+				"Extra height",
+				{ min: 0 },
+				() => layer.fade?.extra ?? 60,
+				(value) => {
+					if (layer.fade) layer.fade.extra = value;
+				},
+			),
+		);
+		this.#syncs.push(() => {
+			fields.hidden = !layer.fade;
+		});
+		return fields;
+	}
+
+	#toggle(
+		text: string,
+		get: () => boolean,
+		flip: () => void,
+	): HTMLButtonElement {
+		const element = button(text, text, flip);
+		this.#syncs.push(() => {
+			element.ariaPressed = String(get());
+		});
+		return element;
 	}
 
 	#imageFields(layer: ImageLayer, placement: HTMLElement[]): HTMLElement[] {
@@ -305,7 +364,40 @@ export class LayerSettings extends HTMLElement {
 					layer.blur = value;
 				},
 			),
+			this.#select(
+				"Fit in box",
+				[
+					["cover", "Cover"],
+					["contain", "Contain"],
+				],
+				() => layer.fit ?? "cover",
+				(value) => {
+					layer.fit = value as ImageLayer["fit"];
+				},
+			),
 			...placement,
+			this.#position(
+				"Height",
+				() => Boolean(layer.fullHeight),
+				() => layer.height ?? this.heightOf(layer),
+				(value) => {
+					layer.height = value;
+				},
+				1,
+			),
+			group(
+				...(["fullWidth", "fullHeight"] as const).map((key) =>
+					this.#toggle(
+						key === "fullWidth" ? "Full width" : "Full height",
+						() => Boolean(layer[key]),
+						() => {
+							if (layer[key]) delete layer[key];
+							else layer[key] = true;
+							this.#edited();
+						},
+					),
+				),
+			),
 			this.#placeholder(layer),
 		];
 	}
@@ -385,8 +477,9 @@ export class LayerSettings extends HTMLElement {
 		isLocked: () => boolean,
 		get: () => number,
 		set: (value: number) => void,
+		min?: number,
 	): HTMLLabelElement {
-		const label = this.#number(text, {}, get, set);
+		const label = this.#number(text, { min }, get, set);
 		this.#syncs.push(() => {
 			find<HTMLInputElement>(label, "input").disabled = isLocked();
 		});

@@ -370,7 +370,7 @@
 					},
 					"y": {
 						"type": "number",
-						"description": "Top edge before rotation, in canvas units"
+						"description": "Top edge before rotation, in canvas units. The bottom edge when growUp is on."
 					},
 					"width": {
 						"type": "number",
@@ -425,6 +425,28 @@
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					},
+					"growUp": {
+						"type": "boolean",
+						"description": "Keeps the bottom edge in place so extra lines push the text up"
+					},
+					"fade": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["color", "extra"],
+						"description": "A full-width backdrop that keeps the text readable and always follows its height. With growUp it reaches the bottom of the canvas.",
+						"properties": {
+							"color": {
+								"type": "string",
+								"description": "Hex color, such as #0b6e4f",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							"extra": {
+								"type": "number",
+								"minimum": 0,
+								"description": "Canvas units the backdrop reaches past the text while fading out, such as 60"
+							}
+						}
 					}
 				}
 			},
@@ -461,7 +483,7 @@
 					},
 					"width": {
 						"type": "number",
-						"description": "Width in canvas units. Height follows from the content.",
+						"description": "Width of the box in canvas units",
 						"minimum": 1
 					},
 					"rotation": {
@@ -490,6 +512,24 @@
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the box in canvas units. Leave out to follow the picture's own shape.",
+						"minimum": 1
+					},
+					"fit": {
+						"type": "string",
+						"enum": ["cover", "contain"],
+						"description": "cover fills the box and crops the overflow evenly; contain shows the whole picture inside the box. Centered either way. cover when left out."
+					},
+					"fullWidth": {
+						"type": "boolean",
+						"description": "Makes the box span the canvas width, whatever x and width are"
+					},
+					"fullHeight": {
+						"type": "boolean",
+						"description": "Makes the box span the canvas height, whatever y and height are"
 					}
 				}
 			},
