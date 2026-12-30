@@ -22,7 +22,7 @@ export class FocalPoint extends HTMLElement {
 		"focal-point.css",
 		`<nav aria-label="Ways to position the image"></nav>
 		<header><span></span><button type="button" name="reset">Reset to center</button></header>
-		<figure><img alt="" draggable="false">
+		<figure><img alt="" draggable="false"><span></span>
 			<button type="button" name="point" aria-label="Focal point"></button>
 			<button type="button" name="finder" aria-label="Visible part of the image"></button>
 		</figure>`,
@@ -63,6 +63,7 @@ export class FocalPoint extends HTMLElement {
 			event.preventDefault();
 			this.#handles[mode].focus();
 			this.#figure.setPointerCapture(event.pointerId);
+			this.#figure.dataset.dragging = "";
 			const at = this.#at(event);
 			const { left, top, width, height } = this.#visible();
 			const isInside =
@@ -75,6 +76,10 @@ export class FocalPoint extends HTMLElement {
 				: { x: width / 2, y: height / 2 };
 			this.#follow(event);
 		});
+		for (const type of ["pointerup", "pointercancel"])
+			this.#figure.addEventListener(type, () =>
+				this.#figure.removeAttribute("data-dragging"),
+			);
 		this.#figure.addEventListener("pointermove", (event) => {
 			if (this.#figure.hasPointerCapture(event.pointerId)) this.#follow(event);
 		});
@@ -124,10 +129,13 @@ export class FocalPoint extends HTMLElement {
 			tab.ariaPressed = String(name === mode);
 		point.style.left = `${x}%`;
 		point.style.top = `${y}%`;
-		finder.style.left = `${left}%`;
-		finder.style.top = `${top}%`;
-		finder.style.width = `${width}%`;
-		finder.style.height = `${height}%`;
+		for (const [name, value] of Object.entries({
+			left,
+			top,
+			right: left + width,
+			bottom: top + height,
+		}))
+			this.#figure.style.setProperty(`--${name}`, `${value}%`);
 		const isCentered = x === center && y === center;
 		this.#reset.disabled = isCentered;
 		const isWhole = width > 99.9 && height > 99.9;
