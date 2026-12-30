@@ -221,6 +221,13 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 		);
+		this.#syncs.push(() => {
+			controls
+				.querySelectorAll<HTMLInputElement>("[type=color]")
+				.forEach((input, index) => {
+					input.value = layer.gradient.stops[index]?.color ?? input.value;
+				});
+		});
 		return controls;
 	}
 

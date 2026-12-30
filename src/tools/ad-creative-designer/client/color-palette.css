@@ -7,7 +7,20 @@ ul {
 	gap: 0.25rem;
 }
 
-li {
+menu {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: 0.25rem;
+	margin-block-end: var(--space-m);
+
+	& button {
+		inline-size: 100%;
+		block-size: 1.8rem;
+		padding: 0;
+	}
+}
+
+ul li {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 0.25rem;

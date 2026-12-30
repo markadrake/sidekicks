@@ -5,7 +5,8 @@ export class ColorPalette extends HTMLElement {
 	#root = shadow(
 		this,
 		"color-palette.css",
-		`<h2>Colors</h2><p>No saved colors yet.</p><ul></ul>
+		`<section hidden><h2>Found in creative</h2><menu></menu></section>
+		<h2>Colors</h2><p>No saved colors yet.</p><ul></ul>
 		<form>
 			<input type="color" name="color" value="#0b6e4f" aria-label="New color">
 			<input name="name" placeholder="Name" aria-label="Color name" autocomplete="off" required>
@@ -33,11 +34,10 @@ export class ColorPalette extends HTMLElement {
 		find(this.#root, "p").hidden = colors.length > 0;
 		find(this.#root, "ul").replaceChildren(
 			...colors.map((entry, index) => {
-				const swatch = button("", `Use ${entry.name} ${entry.color}`, () =>
-					this.dispatchEvent(new CustomEvent("pick", { detail: entry.color })),
+				const swatch = this.#swatch(
+					entry.color,
+					`Use ${entry.name} ${entry.color}`,
 				);
-				for (const type of ["pointerdown", "mousedown"])
-					swatch.addEventListener(type, (event) => event.preventDefault());
 				const chip = document.createElement("span");
 				chip.style.background = entry.color;
 				const name = document.createElement("span");
@@ -53,6 +53,28 @@ export class ColorPalette extends HTMLElement {
 				return item;
 			}),
 		);
+	}
+
+	showFound(colors: string[]): void {
+		find(this.#root, "section").hidden = colors.length === 0;
+		find(this.#root, "menu").replaceChildren(
+			...colors.map((color) => {
+				const swatch = this.#swatch(color, `Use ${color}`);
+				swatch.style.background = color;
+				const item = document.createElement("li");
+				item.append(swatch);
+				return item;
+			}),
+		);
+	}
+
+	#swatch(color: string, label: string): HTMLButtonElement {
+		const swatch = button("", label, () =>
+			this.dispatchEvent(new CustomEvent("pick", { detail: color })),
+		);
+		for (const type of ["pointerdown", "mousedown"])
+			swatch.addEventListener(type, (event) => event.preventDefault());
+		return swatch;
 	}
 
 	#change(colors: PaletteColor[]): void {

@@ -9,6 +9,7 @@ import {
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
+import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
 import { find, shadow } from "./element.js";
@@ -105,6 +106,8 @@ class AdCreativeDesigner extends HTMLElement {
 	#current = 0;
 	#selection = new Set<string>();
 	#sources: Sources = new Map();
+	#found: PaletteColor[] = [];
+	#foundIn = "";
 	#savedState = JSON.stringify(this.#design);
 
 	constructor() {
@@ -363,6 +366,24 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#layers.show(this.#image.layers, this.#selection);
 		this.#settings.show(this.#selected());
 		this.#offerColors();
+		this.#attempt(() => this.#findColors());
+	}
+
+	async #findColors(): Promise<void> {
+		const ids = this.#image.layers.flatMap((layer) =>
+			layer.kind === "image" && this.#sources.has(layer.imageId)
+				? [layer.imageId]
+				: [],
+		);
+		const unique = [...new Set(ids)].sort();
+		const key = unique.join();
+		if (key === this.#foundIn) return;
+		this.#foundIn = key;
+		const colors = await findColors(unique.map((id) => this.#sources.get(id)!));
+		if (key !== this.#foundIn) return;
+		this.#found = colors.map((color) => ({ name: color, color }));
+		this.#palette.showFound(colors);
+		this.#offerColors();
 	}
 
 	#heightOf(image: DesignImage): number {
@@ -378,9 +399,10 @@ class AdCreativeDesigner extends HTMLElement {
 			focused.dispatchEvent(new Event("input", { bubbles: true }));
 			return;
 		}
-		const chosen = this.#selected();
+		const chosen = this.#selected().filter((layer) => layer.kind !== "image");
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
+			else layer.gradient.stops[0]!.color = color;
 		}
 		if (!chosen.length) this.#image.background.color = color;
 		this.#show();
@@ -393,7 +415,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#offerColors(root = this.#root): void {
-		offerColors(root, this.#colors);
+		offerColors(root, [...this.#colors, ...this.#found]);
 		for (const element of root.querySelectorAll("*"))
 			if (
 				element.shadowRoot &&
