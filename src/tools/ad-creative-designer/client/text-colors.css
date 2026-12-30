@@ -11,10 +11,29 @@ p {
 	white-space: nowrap;
 }
 
-nav {
+div[popover]:not(:popover-open) {
+	display: none;
+}
+
+div[popover]:popover-open {
 	display: grid;
-	grid-template-columns: repeat(4, auto);
 	gap: 0.25rem;
+	inline-size: max-content;
+	max-inline-size: calc(100vw - 1rem);
+	padding: 0.35rem;
+}
+
+div[popover] nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+
+	& button {
+		display: inline-block;
+		inline-size: auto;
+		border-color: color-mix(in srgb, currentcolor 30%, transparent);
+		text-align: center;
+	}
 
 	& [aria-pressed="true"] {
 		background: var(--colour-accent);

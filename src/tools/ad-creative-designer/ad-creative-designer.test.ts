@@ -121,6 +121,34 @@ test("a design keeps several images in order", async () => {
 	await call("designs/delete", { id });
 });
 
+test("a text layer keeps its kerning", async () => {
+	const layer = {
+		kind: "text",
+		id: "t",
+		x: 90,
+		y: 150,
+		width: 900,
+		rotation: 0,
+		text: "Hello",
+		font: "Helvetica",
+		size: 90,
+		weight: 700,
+		color: "#ffffff",
+		align: "center",
+		lineHeight: 1.2,
+		letterSpacing: -4,
+	};
+	const body = {
+		...design(),
+		images: [{ ...design().images[0], layers: [layer] }],
+	};
+	const { id } = (await call("designs", body)).body;
+	assert.deepEqual((await call("designs/get", { id })).body.images[0].layers, [
+		layer,
+	]);
+	await call("designs/delete", { id });
+});
+
 test("invalid designs are refused", async () => {
 	for (const bad of [
 		design("0".repeat(64)),

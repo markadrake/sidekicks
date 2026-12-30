@@ -82,15 +82,6 @@ aside {
 	padding: var(--space-s) var(--space-m) 5rem;
 }
 
-menu {
-	display: flex;
-	flex-wrap: wrap;
-	list-style: none;
-	gap: 0.25rem;
-	margin: 0 0 var(--space-s);
-	padding: 0;
-}
-
 aside {
 	grid-column: 3;
 }

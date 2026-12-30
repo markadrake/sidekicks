@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { database } from "../../server/database.ts";
 import { type HandlersFor, HttpError } from "../../server/tool.ts";
+import { getFont, listFonts } from "./fonts.ts";
 import { generate, placeholdersOf } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
 import { getPalette, savePalette } from "./palette.ts";
@@ -48,7 +49,7 @@ const removeUnusedImages = database.prepare(`
 	DELETE FROM ad_creative_designer_images WHERE id NOT IN (
 		SELECT node.atom
 		FROM ad_creative_designer_designs AS design, json_tree(design.content) AS node
-		WHERE node.key = 'imageId'
+		WHERE node.key = 'imageId' OR node.key = 'fileId'
 	)
 `);
 
@@ -61,8 +62,21 @@ function checkContent({ platform, ratio, images }: Content): void {
 		if (new Set(layers.map((layer) => layer.id)).size !== layers.length)
 			throw new HttpError(400, "Layer ids must be unique within an image");
 		for (const layer of layers) {
-			if (layer.kind === "image" && !selectImage.get(layer.imageId))
-				throw new HttpError(400, `Image ${layer.imageId} is not stored`);
+			if (layer.kind !== "image" && layer.kind !== "rive") continue;
+			const id = layer.kind === "image" ? layer.imageId : layer.fileId;
+			const stored = selectImage.get(id);
+			if (!stored)
+				throw new HttpError(
+					400,
+					layer.kind === "image"
+						? `Image ${id} is not stored`
+						: `Rive file ${id} is not stored`,
+				);
+			const riv = stored.media_type === "application/rive";
+			if (layer.kind === "image" && riv)
+				throw new HttpError(400, "An image layer cannot use a Rive file");
+			if (layer.kind === "rive" && !riv)
+				throw new HttpError(400, "A Rive layer cannot use an image file");
 		}
 	}
 }
@@ -130,6 +144,15 @@ export const handlers: HandlersFor<operations> = {
 
 	uploadImage: ({ mediaType, data }) => {
 		const bytes = Buffer.from(data, "base64");
+		const riv =
+			bytes.length >= 4 && bytes.subarray(0, 4).toString("utf8") === "RIVE";
+		if ((mediaType === "application/rive") !== riv)
+			throw new HttpError(
+				400,
+				mediaType === "application/rive"
+					? "A Rive file must start with RIVE"
+					: "An image file cannot be a Rive file",
+			);
 		const id = createHash("sha256").update(bytes).digest("hex");
 		insertImage.run(id, mediaType, bytes);
 		return { id };
@@ -139,6 +162,8 @@ export const handlers: HandlersFor<operations> = {
 
 	getPalette,
 	savePalette,
+	listFonts,
+	getFont,
 	generateImages: (request) =>
 		generate(readDesign(request.id), request, readImage),
 };

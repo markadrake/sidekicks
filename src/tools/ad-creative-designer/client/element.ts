@@ -28,6 +28,23 @@ export function button(
 	return element;
 }
 
+export function dropdown(
+	opener: HTMLButtonElement,
+	choices: HTMLButtonElement[],
+): HTMLElement {
+	const list = document.createElement("div");
+	list.popover = "auto";
+	list.append(...choices);
+	list.addEventListener("click", () => list.hidePopover(), { capture: true });
+	list.addEventListener("beforetoggle", () => {
+		const { left, bottom } = opener.getBoundingClientRect();
+		list.style.left = `${left}px`;
+		list.style.top = `${bottom + 4}px`;
+	});
+	opener.popoverTargetElement = list;
+	return list;
+}
+
 export function find<Type extends HTMLElement = HTMLElement>(
 	root: ShadowRoot | HTMLElement,
 	selector: string,

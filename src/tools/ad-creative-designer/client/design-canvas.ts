@@ -1,14 +1,28 @@
-import type { DesignImage, GradientLayer, Layer } from "./api.js";
+import type {
+	DesignImage,
+	GradientLayer,
+	Layer,
+	RiveLayer,
+	TextLayer,
+} from "./api.js";
 import { find, shadow } from "./element.js";
 import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
 import { type End, lineOf, moveEnd, type Point } from "./gradient-line.js";
 import {
 	Artwork,
 	canvasWidth,
+	caretAfter,
+	readCaret,
 	rotationOf,
+	selectionRect,
 	type Sources,
+	textHolder,
+	textOf,
 	topOf,
+	writeCaret,
 } from "./render.js";
+import { RivePlayback } from "./rive-playback.js";
+import { followEdit } from "./text-parts.js";
 
 export type View = {
 	image: DesignImage;
@@ -20,6 +34,23 @@ export type View = {
 type Bounds = { left: number; right: number; top: number; bottom: number };
 
 const minimumSize = 10;
+
+const browserEdits = new Set([
+	"insertText",
+	"insertCompositionText",
+	"insertReplacementText",
+	"deleteContentBackward",
+	"deleteContentForward",
+	"deleteContent",
+	"deleteWordBackward",
+	"deleteWordForward",
+	"deleteSoftLineBackward",
+	"deleteSoftLineForward",
+	"deleteHardLineBackward",
+	"deleteHardLineForward",
+	"deleteByCut",
+	"deleteByDrag",
+]);
 
 const corners = [
 	[-1, -1],
@@ -38,7 +69,8 @@ const ends = [
 
 function handlesOf(layer: Layer) {
 	if (layer.kind === "text") return sides;
-	if (layer.kind === "gradient") return [...corners, ...sides, ...ends];
+	if (layer.kind === "gradient" || layer.kind === "rive")
+		return [...corners, ...sides, ...ends];
 	return [
 		...(layer.fullWidth || layer.fullHeight ? [] : corners),
 		...(layer.fullWidth ? [] : sides),
@@ -89,7 +121,42 @@ export class DesignCanvas extends HTMLElement {
 	#artwork = new Artwork();
 	#overlay = find(this.#root, "aside");
 	#view: View | undefined;
+	#rive = new RivePlayback(this.#artwork.frame, (type, detail) => {
+		this.dispatchEvent(new CustomEvent(type, { detail }));
+	});
 	#scale = 1;
+	#painting = false;
+	#outside = (event: PointerEvent): void => {
+		if (this.#inText(event.composedPath()[0])) return;
+		if (
+			event
+				.composedPath()
+				.some(
+					(node) => node instanceof Element && node.localName === "text-colors",
+				)
+		)
+			return;
+		this.#close();
+	};
+	#reportWords = (): void => {
+		if (this.#painting) return;
+		const host = this.#editingHost();
+		if (!host) return;
+		const caret = readCaret(host);
+		if (!caret) return;
+		this.dispatchEvent(
+			new CustomEvent("words", {
+				detail: {
+					start: Math.min(caret.anchor, caret.focus),
+					end: Math.max(caret.anchor, caret.focus),
+					box: () => {
+						const current = this.#editingHost();
+						return current ? selectionRect(current) : undefined;
+					},
+				},
+			}),
+		);
+	};
 
 	constructor() {
 		super();
@@ -106,11 +173,35 @@ export class DesignCanvas extends HTMLElement {
 			event.preventDefault(),
 		);
 		this.addEventListener("pointerdown", (event) => this.#press(event));
+		this.addEventListener("dblclick", (event) => this.#edit(event));
+		this.addEventListener("keydown", (event) => this.#keys(event));
+		this.addEventListener("beforeinput", (event) => {
+			if (event instanceof InputEvent) this.#before(event);
+		});
+		this.addEventListener("paste", (event) => this.#paste(event));
+		this.addEventListener("input", (event) => {
+			if (event instanceof InputEvent) this.#input(event);
+		});
+		this.addEventListener("compositionend", () => this.#changed());
+		this.addEventListener("focusout", (event) => this.#left(event));
+		this.addEventListener("pointerup", () => this.#reportWords());
+		this.addEventListener("keyup", () => this.#reportWords());
+	}
+
+	connectedCallback(): void {
+		document.addEventListener("selectionchange", this.#reportWords);
+	}
+
+	disconnectedCallback(): void {
+		document.removeEventListener("selectionchange", this.#reportWords);
+		this.#rive.release();
 	}
 
 	show(view: View): void {
+		const editingId =
+			this.#editingHost()?.closest<HTMLElement>("[data-layer]")?.dataset.layer;
 		this.#view = view;
-		this.#artwork.paint(view.image, view.height, view.sources);
+		this.#paint(view.image, view.height, view.sources);
 		this.#scale = view.scale;
 		this.style.width = `${canvasWidth * view.scale}px`;
 		this.style.height = `${view.height * view.scale}px`;
@@ -120,6 +211,46 @@ export class DesignCanvas extends HTMLElement {
 		this.#stage.style.setProperty("--scale", String(view.scale));
 		this.#holdCenters();
 		this.#drawSelection();
+		this.#resume(editingId);
+		this.#rive.sync(
+			view.image.layers.filter((layer) => layer.kind === "rive"),
+			view.sources,
+		);
+	}
+
+	playRive(layer: RiveLayer): Promise<void> {
+		return this.#rive.play(layer);
+	}
+
+	pauseRive(id: string): number | undefined {
+		return this.#rive.pause(id);
+	}
+
+	stopRive(): void {
+		this.#rive.stop();
+	}
+
+	isRivePlaying(id: string): boolean {
+		return this.#rive.isPlaying(id);
+	}
+
+	riveKind(id: string): "linear" | "stateMachine" | undefined {
+		return this.#rive.kind(id);
+	}
+
+	riveStills(): Map<string, string> {
+		const stills = new Map<string, string>();
+		for (const canvas of this.#artwork.frame.querySelectorAll("canvas")) {
+			if (!(canvas instanceof HTMLCanvasElement) || !canvas.dataset.layer)
+				continue;
+			if (canvas.width < 1 || canvas.height < 1) continue;
+			try {
+				stills.set(canvas.dataset.layer, canvas.toDataURL("image/png"));
+			} catch {
+				continue;
+			}
+		}
+		return stills;
 	}
 
 	#holdCenters(): void {
@@ -315,9 +446,260 @@ export class DesignCanvas extends HTMLElement {
 		};
 	}
 
+	#paint(image: DesignImage, height: number, sources: Sources): void {
+		this.#painting = true;
+		try {
+			this.#artwork.paint(image, height, sources);
+		} finally {
+			this.#painting = false;
+		}
+	}
+
+	#editingHost(): HTMLElement | undefined {
+		return (
+			this.#root.querySelector<HTMLElement>("[contenteditable='true']") ??
+			undefined
+		);
+	}
+
+	#resume(id: string | undefined): void {
+		if (!id || !this.#view) return;
+		const layer = this.#view.image.layers.find((item) => item.id === id);
+		if (layer?.kind !== "text") {
+			this.#close();
+			return;
+		}
+		const host = this.#hostOf(layer);
+		if (!host) {
+			this.#close();
+			return;
+		}
+		if (!host.isContentEditable) {
+			host.contentEditable = "true";
+			host.spellcheck = false;
+			host.style.caretColor = layer.color;
+			window.addEventListener("pointerdown", this.#outside, true);
+		}
+		const active = this.#root.activeElement;
+		if (active === host || (active && host.contains(active))) return;
+		writeCaret(
+			host,
+			readCaret(host) ?? {
+				anchor: layer.text.length,
+				focus: layer.text.length,
+			},
+		);
+	}
+
+	#hostOf(layer: Layer): HTMLElement | undefined {
+		const element = this.#artwork.elementOf(layer);
+		return element ? textHolder(element) : undefined;
+	}
+
+	#textLayer(host: HTMLElement): TextLayer | undefined {
+		const id = host.closest<HTMLElement>("[data-layer]")?.dataset.layer;
+		const layer = this.#view?.image.layers.find((item) => item.id === id);
+		return layer?.kind === "text" ? layer : undefined;
+	}
+
+	#inText(target: EventTarget | null): boolean {
+		const host = this.#editingHost();
+		return (
+			target instanceof Node &&
+			host !== undefined &&
+			(target === host || host.contains(target))
+		);
+	}
+
+	#edit(event: MouseEvent): void {
+		if (event.button !== 0 || !this.#view || this.#editingHost()) return;
+		const id = this.#root
+			.elementFromPoint(event.clientX, event.clientY)
+			?.closest<HTMLElement>("[data-layer]")?.dataset.layer;
+		const layer = this.#view.image.layers.find((item) => item.id === id);
+		if (layer?.kind !== "text") return;
+		event.preventDefault();
+		this.#open(layer, event.clientX, event.clientY);
+	}
+
+	#open(layer: TextLayer, x: number, y: number): void {
+		const host = this.#hostOf(layer);
+		if (!host || host.isContentEditable) return;
+		host.contentEditable = "true";
+		host.spellcheck = false;
+		host.style.caretColor = layer.color;
+		const root = host.getRootNode();
+		const position =
+			root instanceof ShadowRoot
+				? document.caretPositionFromPoint(x, y, { shadowRoots: [root] })
+				: document.caretPositionFromPoint(x, y);
+		host.focus({ preventScroll: true });
+		const selection = document.getSelection();
+		if (
+			position &&
+			selection &&
+			(position.offsetNode === host || host.contains(position.offsetNode))
+		)
+			selection.setBaseAndExtent(
+				position.offsetNode,
+				position.offset,
+				position.offsetNode,
+				position.offset,
+			);
+		else
+			writeCaret(host, {
+				anchor: layer.text.length,
+				focus: layer.text.length,
+			});
+		window.addEventListener("pointerdown", this.#outside, true);
+	}
+
+	#close(): void {
+		const host = this.#editingHost();
+		window.removeEventListener("pointerdown", this.#outside, true);
+		if (!host) return;
+		const caret = readCaret(host);
+		const at = caret ? Math.min(caret.anchor, caret.focus) : 0;
+		host.removeAttribute("contenteditable");
+		if (caret) {
+			document.getSelection()?.removeAllRanges();
+			const root = host.getRootNode();
+			if (root instanceof ShadowRoot)
+				(root as ShadowRoot & { getSelection?(): Selection | null })
+					.getSelection?.()
+					?.removeAllRanges();
+		}
+		this.dispatchEvent(
+			new CustomEvent("words", { detail: { start: at, end: at } }),
+		);
+	}
+
+	#left(event: FocusEvent): void {
+		if (this.#painting) return;
+		const host = this.#editingHost();
+		if (!host) return;
+		const next = event.relatedTarget;
+		if (next instanceof Node && (next === host || host.contains(next))) return;
+		this.#close();
+	}
+
+	#keys(event: KeyboardEvent): void {
+		if (!this.#editingHost()) return;
+		const key = event.key.toLowerCase();
+		if (event.key === "Escape") {
+			event.preventDefault();
+			this.#close();
+		} else if (event.key === "Enter" && !event.isComposing) {
+			event.preventDefault();
+			const host = this.#editingHost();
+			if (host) this.#type(host, "\n");
+		} else if (
+			(event.metaKey || event.ctrlKey) &&
+			!event.altKey &&
+			(key === "z" || key === "y")
+		)
+			return;
+		event.stopPropagation();
+	}
+
+	#before(event: InputEvent): void {
+		if (!this.#editingHost() || event.isComposing) return;
+		const { inputType } = event;
+		if (inputType === "insertParagraph" || inputType === "insertLineBreak") {
+			event.preventDefault();
+			return;
+		}
+		if (inputType === "insertFromPaste" || inputType === "insertFromDrop") {
+			event.preventDefault();
+			return;
+		}
+		if (!browserEdits.has(inputType)) event.preventDefault();
+	}
+
+	#paste(event: ClipboardEvent): void {
+		const host = this.#editingHost();
+		if (!host) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const text = event.clipboardData?.getData("text/plain") ?? "";
+		this.#type(
+			host,
+			text
+				.replaceAll("\r\n", "\n")
+				.replaceAll("\r", "\n")
+				.replaceAll("\u00a0", " "),
+		);
+	}
+
+	#input(event: InputEvent): void {
+		if (event.isComposing) return;
+		this.#changed();
+	}
+
+	#changed(): void {
+		const host = this.#editingHost();
+		if (host) this.#sync(host);
+	}
+
+	#type(host: HTMLElement, insert: string): void {
+		const layer = this.#textLayer(host);
+		if (!layer) return;
+		const caret = readCaret(host) ?? {
+			anchor: layer.text.length,
+			focus: layer.text.length,
+		};
+		const start = Math.min(caret.anchor, caret.focus);
+		const end = Math.max(caret.anchor, caret.focus);
+		const after = layer.text.slice(0, start) + insert + layer.text.slice(end);
+		if (after === layer.text) return;
+		this.#apply(layer, after);
+		this.#restore(layer, start + insert.length, start + insert.length);
+	}
+
+	#sync(host: HTMLElement): void {
+		const layer = this.#textLayer(host);
+		if (!layer) return;
+		const after = textOf(host);
+		if (after === layer.text) return;
+		const caret = readCaret(host) ?? {
+			anchor: caretAfter(layer.text, after),
+			focus: caretAfter(layer.text, after),
+		};
+		this.#apply(layer, after);
+		this.#restore(layer, caret.anchor, caret.focus);
+	}
+
+	#restore(layer: TextLayer, anchor: number, focus: number): void {
+		this.#artwork.placeCaret(layer.id, anchor, focus);
+		this.dispatchEvent(new CustomEvent("edit"));
+		queueMicrotask(() => {
+			const host = this.#hostOf(layer);
+			if (!host?.isContentEditable) return;
+			const live = readCaret(host);
+			if (live?.anchor === anchor && live.focus === focus) return;
+			writeCaret(host, { anchor, focus });
+		});
+	}
+
+	#apply(layer: TextLayer, after: string): void {
+		const parts = followEdit(layer.parts, layer.text, after);
+		layer.text = after;
+		if (parts.length) layer.parts = parts;
+		else delete layer.parts;
+	}
+
 	#press(event: PointerEvent): void {
 		if (event.button !== 0 || !this.#view) return;
-		const target = event.composedPath()[0] as HTMLElement;
+		const raw = event.composedPath()[0];
+		if (this.#inText(raw)) return;
+		if (this.#editingHost()) this.#close();
+		const target =
+			raw instanceof HTMLElement
+				? raw
+				: raw instanceof Node
+					? raw.parentElement
+					: null;
+		if (!target) return;
 		const { image, selection } = this.#view;
 		if (this.#pressGuide(event, target)) return;
 		if (target.dataset.side) {
@@ -343,7 +725,10 @@ export class DesignCanvas extends HTMLElement {
 		if (event.shiftKey || !wasSelected) this.#select(id, event.shiftKey);
 		if (event.shiftKey && wasSelected) return;
 		this.#track(event, this.#move(this.#point(event)), () => {
-			if (wasSelected && !event.shiftKey) this.#select(id);
+			if (!wasSelected || event.shiftKey) return;
+			const selected = this.#view?.selection;
+			if (selected?.size === 1 && selected.has(id)) return;
+			setTimeout(() => this.#select(id));
 		});
 	}
 
@@ -418,27 +803,29 @@ export class DesignCanvas extends HTMLElement {
 				{ x: point.x - from.x, y: point.y - from.y },
 				-rotation,
 			);
-			if (layer.kind === "image" && side && end) {
+			if ((layer.kind === "image" || layer.kind === "rive") && side && end) {
 				const factor =
 					1 +
 					(drag.x * side * width + drag.y * end * height) /
 						(width ** 2 + height ** 2);
 				layer.width = Math.max(minimumSize, width * factor);
-				if (layer.height) layer.height = (layer.width * height) / width;
+				if (layer.kind === "rive" || layer.height)
+					layer.height = (layer.width * height) / width;
 			} else {
 				const growth = layer.lockCenterX ? 2 : 1;
 				layer.width = Math.max(minimumSize, width + side * drag.x * growth);
 			}
 			if (
 				layer.kind === "gradient" ||
-				(layer.kind === "image" && !end !== !side)
+				(layer.kind === "image" && !end !== !side) ||
+				(layer.kind === "rive" && !side && !!end)
 			) {
 				const growth = layer.lockCenterY ? 2 : 1;
 				layer.height = Math.max(minimumSize, height + end * drag.y * growth);
 			}
 			if (!this.#view) return;
 			const { image, height: canvasHeight, sources } = this.#view;
-			this.#artwork.paint(image, canvasHeight, sources);
+			this.#paint(image, canvasHeight, sources);
 			const newHeight = this.#sizeOf(layer).height;
 			const center = rotate(
 				{ x: (side * layer.width) / 2, y: (-anchorEnd * newHeight) / 2 },

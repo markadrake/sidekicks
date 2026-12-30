@@ -65,28 +65,6 @@ li {
 		}
 	}
 
-	& [popover] {
-		position: fixed;
-		margin: 0;
-		padding: 0.25rem;
-		border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-		border-radius: 0.4rem;
-		background: #ffffff;
-		color: inherit;
-		box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
-
-		& button {
-			display: block;
-			inline-size: 100%;
-			border-color: transparent;
-			text-align: start;
-
-			&:hover {
-				background: var(--colour-surface);
-			}
-		}
-	}
-
 	& menu {
 		display: flex;
 		gap: 0.25rem;

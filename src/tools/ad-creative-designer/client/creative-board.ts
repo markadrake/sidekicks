@@ -1,6 +1,6 @@
-import type { DesignImage, Layer } from "./api.js";
+import type { DesignImage, Layer, RiveLayer } from "./api.js";
 import { DesignCanvas } from "./design-canvas.js";
-import { button, find, icon, shadow } from "./element.js";
+import { button, dropdown, find, icon, shadow } from "./element.js";
 import { canvasWidth, type Sources } from "./render.js";
 
 export type Board = {
@@ -55,26 +55,19 @@ class Creative {
 		this.#name.addEventListener("keydown", ({ key }) => {
 			if (key === "Enter") this.#name.blur();
 		});
-		const choices = document.createElement("div");
-		choices.popover = "auto";
-		for (const [label, name] of [
-			["Copy as image", "copy"],
-			["Copy as creative", "copy-creative"],
-		] as const)
-			choices.append(
-				button(label, label, () => {
-					choices.hidePopover();
-					send(name, { index: position() });
-				}),
-			);
 		const copy = button("", "Copy this creative", () => {});
 		copy.append(icon(copyIcon));
-		copy.popoverTargetElement = choices;
-		choices.addEventListener("beforetoggle", () => {
-			const { left, bottom } = copy.getBoundingClientRect();
-			choices.style.left = `${left}px`;
-			choices.style.top = `${bottom + 4}px`;
-		});
+		const choices = dropdown(
+			copy,
+			(
+				[
+					["Copy as image", "copy"],
+					["Copy as creative", "copy-creative"],
+				] as const
+			).map(([label, name]) =>
+				button(label, label, () => send(name, { index: position() })),
+			),
+		);
 		const download = button("", "Download this creative", () =>
 			send("download", { index: position() }),
 		);
@@ -91,6 +84,29 @@ class Creative {
 			}),
 		);
 		this.canvas.addEventListener("edit", () => send("edit", {}));
+		this.canvas.addEventListener("words", (event) =>
+			send("words", { ...(event as CustomEvent<object>).detail }),
+		);
+		for (const name of [
+			"rive-time",
+			"rive-kind",
+			"rive-error",
+			"rive-span",
+			"rive-clock",
+		])
+			this.canvas.addEventListener(name, (event) =>
+				send(name, { ...(event as CustomEvent<object>).detail }),
+			);
+		this.canvas.addEventListener("contextmenu", (event) => {
+			event.preventDefault();
+			const { clientX: x, clientY: y } = event;
+			const open = () => send("menu", { index: position(), x, y });
+			if (event.buttons)
+				window.addEventListener("pointerup", () => setTimeout(open), {
+					once: true,
+				});
+			else open();
+		});
 	}
 
 	show(
@@ -116,6 +132,7 @@ class Creative {
 			0.05,
 			Math.min(room.width / canvasWidth, room.height / height),
 		);
+		if (!isCurrent) this.canvas.stopRive();
 		const state = JSON.stringify([isCurrent, height, scale]);
 		if (!isCurrent && state === this.#painted) return;
 		this.#painted = state;
@@ -176,6 +193,26 @@ export class CreativeBoard extends HTMLElement {
 
 	heightOf(layer: Layer): number {
 		return this.#canvas().heightOf(layer);
+	}
+
+	playRive(layer: RiveLayer): Promise<void> {
+		return this.#canvas().playRive(layer);
+	}
+
+	pauseRive(id: string): number | undefined {
+		return this.#canvas().pauseRive(id);
+	}
+
+	isRivePlaying(id: string): boolean {
+		return this.#canvas().isRivePlaying(id);
+	}
+
+	riveKind(id: string): "linear" | "stateMachine" | undefined {
+		return this.#canvas().riveKind(id);
+	}
+
+	riveStills(image: DesignImage): Map<string, string> {
+		return this.#creatives.get(image)?.canvas.riveStills() ?? new Map();
 	}
 
 	#canvas(): DesignCanvas {

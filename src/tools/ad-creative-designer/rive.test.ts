@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createHash } from "node:crypto";
+import { after, before, test } from "node:test";
+import { createApp } from "../../server/app.ts";
+
+let server: Server;
+let base: string;
+
+before(async () => {
+	assert.equal(process.env.SIDEKICKS_DB, ":memory:", "run with `npm test`");
+	server = await createApp();
+	await once(server.listen(0, "127.0.0.1"), "listening");
+	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => {
+	server.closeAllConnections();
+	server.close();
+});
+
+async function call(path: string, body?: object) {
+	const response = await fetch(`${base}/api/ad-creative-designer/${path}`, {
+		method: body ? "POST" : "GET",
+		headers: { "content-type": "application/json" },
+		body: body && JSON.stringify(body),
+	});
+	return { status: response.status, body: await response.json() };
+}
+
+const bytes = (text: string) => Buffer.from(text).toString("base64");
+const idOf = (text: string) => createHash("sha256").update(text).digest("hex");
+
+const riv = { mediaType: "application/rive", data: bytes("RIVE") };
+const svg = { mediaType: "image/svg+xml", data: bytes("<svg/>") };
+
+function design(layer: object) {
+	return {
+		title: "Launch",
+		description: "A product launch",
+		platform: "x",
+		ratio: "4:5",
+		images: [
+			{
+				background: { kind: "solid", color: "#102040" },
+				layers: [layer],
+			},
+		],
+	};
+}
+
+const riveLayer = (fileId: string) => ({
+	kind: "rive",
+	id: "r",
+	x: 10,
+	y: 20,
+	width: 400,
+	height: 300,
+	rotation: 0,
+	fileId,
+	artboard: "Board",
+	animation: "Idle",
+	repeat: true,
+	time: 1.5,
+});
+
+test("a rive file lives as long as a design uses it", async () => {
+	const { id: fileId } = (await call("images", riv)).body;
+	assert.equal(fileId, idOf("RIVE"));
+	const first = (await call("designs", design(riveLayer(fileId)))).body;
+	const second = (await call("designs", design(riveLayer(fileId)))).body;
+	assert.deepEqual(
+		(await call("designs/get", first)).body.images[0].layers[0],
+		riveLayer(fileId),
+	);
+	assert.deepEqual((await call("images/get", { id: fileId })).body, riv);
+	await call("designs/delete", first);
+	assert.deepEqual((await call("images/get", { id: fileId })).body, riv);
+	await call("designs/delete", second);
+	assert.equal((await call("images/get", { id: fileId })).status, 404);
+});
+
+test("an image layer and a rive layer cannot share a file", async () => {
+	const { id: fileId } = (await call("images", riv)).body;
+	const { id: imageId } = (await call("images", svg)).body;
+	const image = {
+		kind: "image",
+		id: "a",
+		x: 0,
+		y: 0,
+		width: 100,
+		rotation: 0,
+		blur: 0,
+		imageId: fileId,
+	};
+	assert.equal((await call("designs", design(image))).status, 400);
+	assert.equal(
+		(await call("designs", design({ ...riveLayer(imageId) }))).status,
+		400,
+	);
+	assert.equal(
+		(await call("designs", design(riveLayer("0".repeat(64))))).status,
+		400,
+	);
+});
+
+test("upload rejects a rive payload that does not match its type", async () => {
+	assert.equal(
+		(
+			await call("images", {
+				mediaType: "application/rive",
+				data: bytes("<svg/>"),
+			})
+		).status,
+		400,
+	);
+	assert.equal(
+		(await call("images", { mediaType: "image/svg+xml", data: bytes("RIVE") }))
+			.status,
+		400,
+	);
+	assert.equal((await call("images", riv)).status, 200);
+});

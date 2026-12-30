@@ -32,12 +32,13 @@ export function placeholdersOf(
 	>();
 	for (const layer of placeholderLayers(images)) {
 		const name = layer.placeholder;
-		if (!found.has(name))
-			found.set(name, {
-				name,
-				kind: layer.kind,
-				current: layer.kind === "text" ? layer.text : "",
-			});
+		const summary = found.get(name) ?? {
+			name,
+			kind: layer.kind,
+			current: layer.kind === "text" ? layer.text : "",
+		};
+		if (layer.description) summary.description ??= layer.description;
+		found.set(name, summary);
 	}
 	return [...found.values()];
 }

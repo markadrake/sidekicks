@@ -13,6 +13,12 @@ section {
 	& [data-layer] {
 		cursor: move;
 	}
+
+	& [contenteditable="true"] {
+		outline: none;
+		cursor: text;
+		user-select: text;
+	}
 }
 
 aside {

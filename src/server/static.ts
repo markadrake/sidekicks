@@ -8,6 +8,8 @@ const types: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
 	".css": "text/css; charset=utf-8",
 	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".wasm": "application/wasm",
 };
 
 export function sendJson(
@@ -36,24 +38,38 @@ export async function staticFiles(toolsDir: string) {
 				files.set(name === "index.html" ? url : url + name, join(dir, name));
 		}
 	}
-	await mount("/", join(root, "src/client"), [".html", ".css"]);
-	await mount("/", join(root, "dist/client"), [".js"]);
-	const entries = await readdir(toolsDir, { withFileTypes: true }).catch(
-		(cause) => {
-			if (cause.code === "ENOENT") return [];
-			throw cause;
-		},
-	);
-	for (const { name } of entries.filter((entry) => entry.isDirectory())) {
-		await mount(`/${name}/`, join(toolsDir, name, "client"), [".html", ".css"]);
-		await mount(`/${name}/`, join(root, "dist/tools", name, "client"), [".js"]);
+	async function mountAll() {
+		await mount("/", join(root, "src/client"), [".html", ".css"]);
+		await mount("/", join(root, "dist/client"), [".js"]);
+		await mount(
+			"/vendor/rive/",
+			join(root, "node_modules/@rive-app/webgl2-advanced"),
+			[".mjs", ".wasm"],
+		);
+		const entries = await readdir(toolsDir, { withFileTypes: true }).catch(
+			(cause) => {
+				if (cause.code === "ENOENT") return [];
+				throw cause;
+			},
+		);
+		for (const { name } of entries.filter((entry) => entry.isDirectory())) {
+			await mount(`/${name}/`, join(toolsDir, name, "client"), [
+				".html",
+				".css",
+			]);
+			await mount(`/${name}/`, join(root, "dist/tools", name, "client"), [
+				".js",
+			]);
+		}
 	}
+	await mountAll();
 
 	return async (
 		req: IncomingMessage,
 		res: ServerResponse,
 		path: string,
 	): Promise<boolean> => {
+		if (!files.has(path) && types[extname(path)]) await mountAll();
 		const file = files.get(path);
 		if (!file) return false;
 		if (req.method !== "GET" && req.method !== "HEAD") {

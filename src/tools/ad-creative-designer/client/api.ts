@@ -4,7 +4,8 @@ type Schemas = components["schemas"];
 export type TextLayer = Schemas["TextLayer"];
 export type ImageLayer = Schemas["ImageLayer"];
 export type GradientLayer = Schemas["GradientLayer"];
-export type Layer = TextLayer | ImageLayer | GradientLayer;
+export type RiveLayer = Schemas["RiveLayer"];
+export type Layer = TextLayer | ImageLayer | GradientLayer | RiveLayer;
 export type PaletteColor = Schemas["PaletteColor"];
 export type GradientStop = Schemas["GradientStop"];
 export type Gradient = Schemas["LinearGradient"] | Schemas["RadialGradient"];
@@ -12,6 +13,7 @@ export type DesignImage = Schemas["Image"];
 export type DesignSummary = Schemas["DesignSummary"];
 export type Design = Schemas["DesignToSave"];
 export type ImageFile = Schemas["ImageFile"];
+export type FontFiles = Schemas["FontFiles"];
 
 async function call<Result>(path: string, body?: object): Promise<Result> {
 	const response = await fetch(`/api/ad-creative-designer/${path}`, {
@@ -32,6 +34,8 @@ export const api = {
 	getPalette: () => call<Schemas["Palette"]>("palette"),
 	savePalette: (colors: PaletteColor[]) =>
 		call<Schemas["Palette"]>("palette", { colors }),
+	listFonts: () => call<Schemas["FontNames"]>("fonts"),
+	getFont: (name: string) => call<FontFiles>("fonts/get", { name }),
 	uploadImage: (file: ImageFile) => call<{ id: string }>("images", file),
 	getImage: (id: string) => call<ImageFile>("images/get", { id }),
 };

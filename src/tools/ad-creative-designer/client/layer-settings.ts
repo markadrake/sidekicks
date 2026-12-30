@@ -2,31 +2,26 @@ import {
 	type GradientLayer,
 	type ImageLayer,
 	type Layer,
+	type RiveLayer,
 	type TextLayer,
 } from "./api.js";
-import { button, find, shadow } from "./element.js";
+import { button, find, icon, shadow } from "./element.js";
 import type { FocalPoint } from "./focal-point.js";
 import "./focal-point.js";
 import type { GradientEditor } from "./gradient-editor.js";
 import "./gradient-editor.js";
+import type { WordBox } from "./render.js";
 import type { TextColors } from "./text-colors.js";
 import "./text-colors.js";
+import { frameTime, playbackFrame } from "./rive-draw.js";
 import { followEdit } from "./text-parts.js";
 
-const fonts = [
-	"Arial",
-	"Arial Black",
-	"Avenir Next",
-	"Avenir Next Condensed",
-	"Futura",
-	"Georgia",
-	"Helvetica Neue",
-	"Impact",
-	"Menlo",
-	"Times New Roman",
-];
-
 const edges = ["Left", "Right", "Top", "Bottom"];
+const textAligns = [
+	["left", "Left", "M21 5H3 M15 12H3 M17 19H3"],
+	["center", "Center", "M21 5H3 M17 12H7 M19 19H5"],
+	["right", "Right", "M21 5H3 M21 12H9 M21 19H7"],
+] as const;
 const locks = {
 	lockCenterX: "Horizontal",
 	lockCenterY: "Vertical",
@@ -36,6 +31,7 @@ type Lock = keyof typeof locks;
 const headings: Record<Layer["kind"], string> = {
 	text: "Text",
 	image: "Image",
+	rive: "Rive",
 	gradient: "Gradient",
 };
 
@@ -52,6 +48,10 @@ function labelled(text: string, control: Control): HTMLLabelElement {
 	const label = document.createElement("label");
 	label.append(text, control);
 	return label;
+}
+
+function stepBy(value: number, delta: number): number {
+	return Math.round((value + delta) * 1e10) / 1e10;
 }
 
 function group(...children: (Node | string)[]): HTMLDivElement {
@@ -73,7 +73,13 @@ export class LayerSettings extends HTMLElement {
 	);
 	heightOf: (layer: Layer) => number = () => 0;
 	sourceOf: (layer: ImageLayer) => string = () => "";
+	playingOf: (layer: RiveLayer) => boolean = () => false;
+	spanOf: (layer: RiveLayer) => { fps: number; frames: number } = () => ({
+		fps: 0,
+		frames: 0,
+	});
 	#syncs: (() => void)[] = [];
+	#clockTime: number | undefined;
 	#locks = new Map<Lock, HTMLButtonElement>();
 	#edges = new Map<string, HTMLButtonElement>();
 	#selected: Layer[] = [];
@@ -99,9 +105,6 @@ export class LayerSettings extends HTMLElement {
 			this.#edges.set(edge, element);
 			find(this.#root, "fieldset:last-child").append(element);
 		}
-		find(this.#root, "datalist").append(
-			...fonts.map((font) => new Option(font, font)),
-		);
 		find<HTMLFormElement>(this.#root, "form").addEventListener(
 			"submit",
 			(event) => event.preventDefault(),
@@ -156,6 +159,14 @@ export class LayerSettings extends HTMLElement {
 		return this.#shown?.kind === "text" && Boolean(this.#colors?.pick(color));
 	}
 
+	markWords(
+		start: number,
+		end: number,
+		readBox?: () => WordBox | undefined,
+	): void {
+		this.#colors?.mark(start, end, readBox);
+	}
+
 	isTyping(): boolean {
 		return this.#text !== undefined && this.#root.activeElement === this.#text;
 	}
@@ -177,8 +188,16 @@ export class LayerSettings extends HTMLElement {
 		this.dispatchEvent(new CustomEvent("edit"));
 	}
 
+	clock(id: string, time: number): void {
+		const layer = this.#shown;
+		if (!layer || layer.kind !== "rive" || layer.id !== id) return;
+		this.#clockTime = time;
+		this.#refresh();
+	}
+
 	#build(form: HTMLFormElement, layer: Layer): void {
 		this.#shown = layer;
+		this.#clockTime = undefined;
 		this.#syncs = [];
 		this.#text = undefined;
 		this.#colors = undefined;
@@ -237,6 +256,7 @@ export class LayerSettings extends HTMLElement {
 		form.replaceChildren(
 			heading,
 			...this.#fields(layer, [group(...placement)]),
+			this.#description(layer),
 		);
 	}
 
@@ -253,6 +273,8 @@ export class LayerSettings extends HTMLElement {
 				return this.#textFields(layer, placement);
 			case "image":
 				return this.#imageFields(layer, placement);
+			case "rive":
+				return this.#riveFields(layer, placement);
 			case "gradient":
 				return [...placement, this.#gradient(layer)];
 		}
@@ -312,6 +334,7 @@ export class LayerSettings extends HTMLElement {
 					layer.lineHeight = value;
 				},
 			),
+			this.#kerning(layer),
 			this.#color(
 				"Color",
 				() => layer.color,
@@ -319,18 +342,7 @@ export class LayerSettings extends HTMLElement {
 					layer.color = value;
 				},
 			),
-			this.#select(
-				"Text align",
-				[
-					["left", "Left"],
-					["center", "Center"],
-					["right", "Right"],
-				],
-				() => layer.align,
-				(value) => {
-					layer.align = value as TextLayer["align"];
-				},
-			),
+			this.#textAlign(layer),
 			...placement,
 			this.#toggle(
 				"Grow upward",
@@ -385,6 +397,64 @@ export class LayerSettings extends HTMLElement {
 			element.ariaPressed = String(get());
 		});
 		return element;
+	}
+
+	#riveFields(layer: RiveLayer, placement: HTMLElement[]): HTMLElement[] {
+		const play = button("Play", "Play", () =>
+			this.dispatchEvent(new CustomEvent("playback", { detail: layer })),
+		);
+		const repeat = this.#toggle(
+			"Repeat",
+			() => layer.repeat,
+			() => {
+				layer.repeat = !layer.repeat;
+				this.#edited();
+			},
+		);
+		const frame = this.#number(
+			"Frame",
+			{ min: 0, step: 1 },
+			() => {
+				const { fps } = this.spanOf(layer);
+				const time = this.playingOf(layer)
+					? (this.#clockTime ?? layer.time)
+					: layer.time;
+				return playbackFrame(time, fps);
+			},
+			(value) => {
+				const { fps, frames } = this.spanOf(layer);
+				if (!(fps > 0)) return;
+				const next = frames > 0 ? Math.min(Math.max(value, 0), frames) : value;
+				layer.time = Math.round(frameTime(next, fps) * 1000) / 1000;
+				this.#clockTime = undefined;
+				this.dispatchEvent(new CustomEvent("seek", { detail: layer }));
+			},
+		);
+		this.#syncs.push(() => {
+			const playing = this.playingOf(layer);
+			const label = playing ? "Pause" : "Play";
+			play.textContent = label;
+			play.ariaLabel = label;
+			play.title = label;
+			play.ariaPressed = String(playing);
+			const input = find<HTMLInputElement>(frame, "input");
+			const max = this.spanOf(layer).frames;
+			input.max = max > 0 ? String(max) : "";
+			input.title = "Pause on this frame";
+		});
+		return [
+			group(play, repeat),
+			frame,
+			...placement,
+			this.#number(
+				"Height",
+				{ min: 1 },
+				() => layer.height,
+				(value) => {
+					layer.height = value;
+				},
+			),
+		];
 	}
 
 	#imageFields(layer: ImageLayer, placement: HTMLElement[]): HTMLElement[] {
@@ -449,16 +519,37 @@ export class LayerSettings extends HTMLElement {
 		return picker;
 	}
 
+	showFonts(names: string[]): void {
+		find(this.#root, "datalist").replaceChildren(
+			...names.map((name) => new Option(name, name)),
+		);
+	}
+
 	#font(layer: TextLayer): HTMLElement {
 		const input = document.createElement("input");
 		input.required = true;
 		input.setAttribute("list", "fonts");
+		input.addEventListener("focus", () =>
+			this.dispatchEvent(new CustomEvent("choose-font")),
+		);
 		return this.#bind(
 			"Font",
 			input,
 			() => layer.font,
 			(value) => {
 				layer.font = value;
+			},
+		);
+	}
+
+	#description(layer: Layer): HTMLElement {
+		return this.#bind(
+			"Description",
+			document.createElement("textarea"),
+			() => layer.description ?? "",
+			(value) => {
+				if (value) layer.description = value;
+				else delete layer.description;
 			},
 		);
 	}
@@ -504,6 +595,62 @@ export class LayerSettings extends HTMLElement {
 		return labelled(text, control);
 	}
 
+	#kerning(layer: TextLayer): HTMLLabelElement {
+		const input = document.createElement("input");
+		input.type = "number";
+		input.required = true;
+		input.step = "any";
+		let fine = false;
+		let from = 0;
+		const release = () => {
+			fine = false;
+			window.removeEventListener("pointerup", release, true);
+		};
+		input.addEventListener("pointerdown", (event) => {
+			release();
+			const box = input.getBoundingClientRect();
+			from = Number(input.value);
+			if (!Number.isFinite(from)) from = 0;
+			fine = event.altKey && event.clientX >= box.right - 18;
+			if (fine) window.addEventListener("pointerup", release, true);
+		});
+		input.addEventListener("input", () => {
+			if (!fine) return;
+			const now = Number(input.value);
+			if (!Number.isFinite(now)) return;
+			const delta = now - from;
+			if (Math.abs(Math.abs(delta) - 1) > 1e-6) {
+				from = now;
+				return;
+			}
+			const next = stepBy(from, delta > 0 ? 0.1 : -0.1);
+			from = next;
+			input.value = String(next);
+		});
+		input.addEventListener("keydown", (event) => {
+			if (!event.altKey || event.metaKey || event.ctrlKey) return;
+			const delta =
+				event.key === "ArrowUp" ? 0.1 : event.key === "ArrowDown" ? -0.1 : 0;
+			if (!delta) return;
+			event.preventDefault();
+			const current = Number(input.value);
+			const next = stepBy(Number.isFinite(current) ? current : 0, delta);
+			from = next;
+			input.value = String(next);
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		return this.#bind(
+			"Kerning",
+			input,
+			() => layer.letterSpacing ?? 0,
+			(value) => {
+				const number = Number(value);
+				if (number) layer.letterSpacing = number;
+				else delete layer.letterSpacing;
+			},
+		);
+	}
+
 	#number(
 		text: string,
 		{ min, max, step = "any" }: Attributes,
@@ -541,6 +688,34 @@ export class LayerSettings extends HTMLElement {
 		const input = document.createElement("input");
 		input.type = "color";
 		return this.#bind(text, input, get, set);
+	}
+
+	#textAlign(layer: TextLayer): HTMLFieldSetElement {
+		const fieldset = document.createElement("fieldset");
+		const legend = document.createElement("legend");
+		legend.textContent = "Text align";
+		const inputs = textAligns.map(([value, label, path]) => {
+			const input = document.createElement("input");
+			input.type = "radio";
+			input.name = "text-align";
+			input.value = value;
+			input.ariaLabel = label;
+			input.title = label;
+			const choice = document.createElement("label");
+			choice.title = label;
+			choice.append(input, icon(path));
+			input.addEventListener("change", () => {
+				layer.align = value;
+				this.#edited();
+			});
+			fieldset.append(choice);
+			return input;
+		});
+		fieldset.prepend(legend);
+		this.#syncs.push(() => {
+			for (const input of inputs) input.checked = input.value === layer.align;
+		});
+		return fieldset;
 	}
 
 	#select(

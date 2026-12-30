@@ -108,6 +108,63 @@ test("placeholders are listed once each, in order", () => {
 	);
 });
 
+test("a layer's description is kept and listed with its placeholder", async () => {
+	const { id: imageId } = (await call("images", picture("#f4b342"))).body;
+	const layers = [
+		text("a", "headline", "Hello"),
+		{ ...text("b", "headline", "Again"), description: "40 characters at most" },
+		{ ...photo(imageId), description: "A photo of a person" },
+		{
+			kind: "gradient",
+			id: "g",
+			description: "Darkens the photo",
+			x: 0,
+			y: 0,
+			width: 100,
+			height: 100,
+			gradient: {
+				kind: "linear",
+				angle: 0,
+				stops: [
+					{ color: "#000000", opacity: 1, position: 0 },
+					{ color: "#000000", opacity: 0, position: 100 },
+				],
+			},
+		},
+	];
+	const { id } = (
+		await call("designs", {
+			title: "Described",
+			description: "",
+			platform: "x",
+			ratio: "4:5",
+			images: [{ background: { kind: "solid", color: "#ffffff" }, layers }],
+		})
+	).body;
+	const { body } = await call("designs/get", { id });
+	assert.deepEqual(body.images[0].layers, layers);
+	const { designs } = await (
+		await fetch(`${base}/api/ad-creative-designer/designs`)
+	).json();
+	assert.deepEqual(
+		designs.find((design: { id: string }) => design.id === id).placeholders,
+		[
+			{
+				name: "headline",
+				kind: "text",
+				current: "Hello",
+				description: "40 characters at most",
+			},
+			{
+				name: "photo",
+				kind: "image",
+				current: "",
+				description: "A photo of a person",
+			},
+		],
+	);
+});
+
 test("values that do not fit the design are refused", async () => {
 	const { id, imageId } = await save();
 	for (const [request, message] of [

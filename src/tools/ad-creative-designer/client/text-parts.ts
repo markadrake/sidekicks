@@ -1,6 +1,7 @@
 import type { components } from "../generated/api.js";
 
 export type TextPart = components["schemas"]["TextPart"];
+export type TextMark = Pick<TextPart, "fill" | "bold" | "italic" | "underline">;
 type Parts = TextPart[] | undefined;
 
 const inOrder = (parts: TextPart[]) =>
@@ -8,21 +9,118 @@ const inOrder = (parts: TextPart[]) =>
 		.filter(({ start, end }) => start < end)
 		.sort((a, b) => a.start - b.start);
 
+const markOf = (part?: TextPart): TextMark => {
+	const mark: TextMark = {};
+	if (part?.fill) mark.fill = part.fill;
+	if (part?.bold !== undefined) mark.bold = part.bold;
+	if (part?.italic) mark.italic = true;
+	if (part?.underline) mark.underline = true;
+	return mark;
+};
+
+const kept = (mark: TextMark): TextMark => {
+	const next: TextMark = {};
+	if (mark.fill) next.fill = mark.fill;
+	if (mark.bold === true || mark.bold === false) next.bold = mark.bold;
+	if (mark.italic) next.italic = true;
+	if (mark.underline) next.underline = true;
+	return next;
+};
+
+const blank = (mark: TextMark) =>
+	mark.fill === undefined &&
+	mark.bold === undefined &&
+	mark.italic === undefined &&
+	mark.underline === undefined;
+
+const same = (left: TextMark, right: TextMark) =>
+	JSON.stringify(left) === JSON.stringify(right);
+
+export function weightOf(part: TextPart | undefined, weight: number): number {
+	if (part?.bold === true) return 700;
+	if (part?.bold === false) return 400;
+	return weight;
+}
+
+export function storedBold(
+	weight: number,
+	drawn: 400 | 700,
+): boolean | undefined {
+	if (drawn === 700) return weight === 700 ? undefined : true;
+	return weight === 400 ? undefined : false;
+}
+
+export function everyIn(
+	parts: Parts,
+	start: number,
+	end: number,
+	holds: (part: TextPart | undefined) => boolean,
+): boolean {
+	if (start >= end) return false;
+	let at = start;
+	for (const part of inOrder([...(parts ?? [])])) {
+		if (part.end <= start || part.start >= end) continue;
+		const from = Math.max(part.start, start);
+		if (from > at && !holds(undefined)) return false;
+		if (!holds(part)) return false;
+		at = Math.max(at, Math.min(part.end, end));
+	}
+	return at >= end || holds(undefined);
+}
+
+export function styleRange(
+	parts: Parts,
+	start: number,
+	end: number,
+	change: (mark: TextMark) => TextMark,
+): TextPart[] {
+	const cuts = new Set<number>([start, end]);
+	for (const part of parts ?? []) {
+		cuts.add(part.start);
+		cuts.add(part.end);
+	}
+	const points = [...cuts].sort((left, right) => left - right);
+	const segments: TextPart[] = [];
+	for (let index = 0; index < points.length - 1; index++) {
+		const from = points[index] ?? 0;
+		const to = points[index + 1] ?? from;
+		if (from >= to) continue;
+		const source = [...(parts ?? [])]
+			.reverse()
+			.find((part) => part.start <= from && part.end >= to);
+		const inside = from >= start && to <= end;
+		const mark = kept(inside ? change(markOf(source)) : markOf(source));
+		if (blank(mark)) continue;
+		const reuse =
+			source &&
+			source.start === from &&
+			source.end === to &&
+			same(mark, markOf(source));
+		const part: TextPart = {
+			start: from,
+			end: to,
+			...mark,
+			...(mark.fill
+				? { fill: reuse ? source.fill : structuredClone(mark.fill) }
+				: {}),
+		};
+		const previous = segments.at(-1);
+		if (previous && previous.end === from && same(markOf(previous), mark))
+			previous.end = to;
+		else segments.push(part);
+	}
+	return inOrder(segments);
+}
+
 export function colorRange(
 	parts: Parts,
 	start: number,
 	end: number,
 	fill?: TextPart["fill"],
 ): TextPart[] {
-	const kept = (parts ?? []).flatMap((part) => [
-		{ ...part, end: Math.min(part.end, start) },
-		{
-			start: Math.max(part.start, end),
-			end: part.end,
-			fill: part.start >= end ? part.fill : structuredClone(part.fill),
-		},
-	]);
-	return inOrder(fill ? [...kept, { start, end, fill }] : kept);
+	return styleRange(parts, start, end, (mark) =>
+		fill ? { ...mark, fill } : { ...mark, fill: undefined },
+	);
 }
 
 export function followEdit(
@@ -33,14 +131,14 @@ export function followEdit(
 	const shorter = Math.min(before.length, after.length);
 	let from = 0;
 	while (from < shorter && before[from] === after[from]) from++;
-	let same = 0;
+	let sameTail = 0;
 	while (
-		same < shorter - from &&
-		before[before.length - 1 - same] === after[after.length - 1 - same]
+		sameTail < shorter - from &&
+		before[before.length - 1 - sameTail] === after[after.length - 1 - sameTail]
 	)
-		same++;
-	const to = before.length - same;
-	const added = after.length - same;
+		sameTail++;
+	const to = before.length - sameTail;
+	const added = after.length - sameTail;
 	const move = (position: number, inside: number) => {
 		if (position < from) return position;
 		return position >= to ? position + added - to : inside;
@@ -73,18 +171,17 @@ export function followWords(
 	});
 }
 
-export function splitText(
-	text: string,
-	parts: Parts,
-): { text: string; fill?: TextPart["fill"] }[] {
-	const pieces: { text: string; fill?: TextPart["fill"] }[] = [];
+export type TextPiece = { text: string } & TextMark;
+
+export function splitText(text: string, parts: Parts): TextPiece[] {
+	const pieces: TextPiece[] = [];
 	let at = 0;
-	for (const { start, end, fill } of inOrder([...(parts ?? [])])) {
-		const first = Math.max(at, start);
-		if (first >= Math.min(end, text.length)) continue;
+	for (const part of inOrder([...(parts ?? [])])) {
+		const first = Math.max(at, part.start);
+		if (first >= Math.min(part.end, text.length)) continue;
 		if (first > at) pieces.push({ text: text.slice(at, first) });
-		at = Math.min(end, text.length);
-		pieces.push({ text: text.slice(first, at), fill });
+		at = Math.min(part.end, text.length);
+		pieces.push({ text: text.slice(first, at), ...markOf(part) });
 	}
 	if (at < text.length) pieces.push({ text: text.slice(at) });
 	return pieces;

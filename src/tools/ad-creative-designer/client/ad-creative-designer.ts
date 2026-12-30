@@ -1,3 +1,5 @@
+import type { Addable, AddMenu } from "./add-menu.js";
+import "./add-menu.js";
 import {
 	api,
 	type Design,
@@ -6,11 +8,13 @@ import {
 	type ImageFile,
 	type Layer,
 	type PaletteColor,
+	type RiveLayer,
 	type TextLayer,
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
 import { fromText, toText } from "./copied-creative.js";
+import { svgFile } from "./svg-file.js";
 import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
@@ -24,16 +28,19 @@ import {
 	removeStop,
 } from "./gradient.js";
 import { History } from "./history.js";
+import { InstalledFonts } from "./installed-fonts.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
 import "./layer-settings.js";
 import { platforms, ratioOf, sizeOf, warningFor } from "./platforms.js";
+import { describeRive, isRive } from "./rive-draw.js";
 import {
 	canvasHeight,
 	canvasWidth,
 	drawImage,
 	type Sources,
+	type WordBox,
 	toFile,
 } from "./render.js";
 import type { SavedDesigns } from "./saved-designs.js";
@@ -90,9 +97,11 @@ const toSource = ({ mediaType, data }: ImageFile) =>
 const imageIdsOf = (images: DesignImage[]) => [
 	...new Set(
 		images.flatMap(({ layers }) =>
-			layers.flatMap((layer) =>
-				layer.kind === "image" ? [layer.imageId] : [],
-			),
+			layers.flatMap((layer) => {
+				if (layer.kind === "image") return [layer.imageId];
+				if (layer.kind === "rive") return [layer.fileId];
+				return [];
+			}),
 		),
 	),
 ];
@@ -119,18 +128,14 @@ class AdCreativeDesigner extends HTMLElement {
 				<label>Ratio <select name="ratio"></select></label>
 			</fieldset>
 			<section>
-				<menu>
-					<li><button type="button" name="add-text">Add text</button></li>
-					<li><button type="button" name="add-image">Add image</button></li>
-					<li><button type="button" name="add-linear">Add linear gradient</button></li>
-					<li><button type="button" name="add-radial">Add radial gradient</button></li>
-				</menu>
 				<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+				<input type="file" name="rive" accept=".riv" hidden>
 				<layer-list></layer-list>
 			</section>
 			<saved-designs></saved-designs>
 		</nav>
 		<creative-board></creative-board>
+		<add-menu popover></add-menu>
 		<output></output>
 		<header><button type="button" name="toggle-right"></button></header>
 		<aside aria-label="Settings">
@@ -141,16 +146,20 @@ class AdCreativeDesigner extends HTMLElement {
 		</aside>`,
 	);
 	#board = find<CreativeBoard>(this.#root, "creative-board");
+	#menu = find<AddMenu>(this.#root, "add-menu");
 	#layers = find<LayerList>(this.#root, "layer-list");
 	#settings = find<LayerSettings>(this.#root, "layer-settings");
 	#palette = find<ColorPalette>(this.#root, "color-palette");
 	#colors: PaletteColor[] = [];
 	#saved = find<SavedDesigns>(this.#root, "saved-designs");
 	#file = find<HTMLInputElement>(this.#root, "input[type=file]");
+	#riveFile = find<HTMLInputElement>(this.#root, "input[name=rive]");
 	#design = blank();
 	#current = 0;
 	#selection = new Set<string>();
 	#sources: Sources = new Map();
+	#spans = new Map<string, { fps: number; frames: number }>();
+	#fonts = new InstalledFonts();
 	#history = new History(() => stateOf(this.#design));
 	#found: PaletteColor[] = [];
 	#foundIn = "";
@@ -206,29 +215,51 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#listen<{ index: number }>(this.#board, "download", ({ index }) =>
 			this.#attempt(() => this.#download(this.#design.images[index]!)),
 		);
-		this.#on("add-text", "click", () => this.#addText());
-		this.#on("add-linear", "click", () =>
-			this.#addGradient(
-				gradientOf("linear", [
-					{ color: "#0b6e4f", opacity: 1, position: 0 },
-					{ color: "#102040", opacity: 1, position: 100 },
-				]),
-			),
+		const adders: Record<Addable, () => void> = {
+			text: () => this.#addText(),
+			image: () => this.#file.click(),
+			rive: () => this.#riveFile.click(),
+			linear: () =>
+				this.#addGradient(
+					gradientOf("linear", [
+						{ color: "#0b6e4f", opacity: 1, position: 0 },
+						{ color: "#102040", opacity: 1, position: 100 },
+					]),
+				),
+			radial: () =>
+				this.#addGradient(
+					gradientOf("radial", [
+						{ color: "#f4b342", opacity: 1, position: 0 },
+						{ color: "#f4b342", opacity: 0, position: 100 },
+					]),
+				),
+		};
+		this.#listen<{ name: Addable }>(this.#menu, "add", ({ name }) =>
+			adders[name](),
 		);
-		this.#on("add-radial", "click", () =>
-			this.#addGradient(
-				gradientOf("radial", [
-					{ color: "#f4b342", opacity: 1, position: 0 },
-					{ color: "#f4b342", opacity: 0, position: 100 },
-				]),
-			),
+		this.#listen<{ index: number; x: number; y: number }>(
+			this.#board,
+			"menu",
+			({ index, x, y }) => {
+				if (index !== this.#current) {
+					this.#current = index;
+					this.#select();
+				}
+				this.#menu.open(x, y);
+			},
 		);
-		this.#on("add-image", "click", () => this.#file.click());
 		this.#file.addEventListener("change", () =>
 			this.#attempt(async () => {
 				const [file] = this.#file.files ?? [];
 				this.#file.value = "";
 				if (file) await this.#addImage(file);
+			}),
+		);
+		this.#riveFile.addEventListener("change", () =>
+			this.#attempt(async () => {
+				const [file] = this.#riveFile.files ?? [];
+				this.#riveFile.value = "";
+				if (file) await this.#addRive(file);
 			}),
 		);
 
@@ -248,8 +279,55 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		for (const element of [this.#board, this.#settings])
 			this.#listen(element, "edit", () => this.#show());
+		this.#listen<{
+			start: number;
+			end: number;
+			box?: () => WordBox | undefined;
+		}>(this.#board, "words", ({ start, end, box }) =>
+			this.#settings.markWords(start, end, box),
+		);
 		this.#settings.sourceOf = ({ imageId }) => this.#sources.get(imageId) ?? "";
 		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
+		this.#settings.playingOf = (layer) => this.#board.isRivePlaying(layer.id);
+		this.#settings.spanOf = (layer) =>
+			this.#spans.get(layer.id) ?? { fps: 0, frames: 0 };
+		this.#listen<RiveLayer>(this.#settings, "playback", (layer) =>
+			this.#attempt(() => this.#playOrPause(layer)),
+		);
+		this.#listen<RiveLayer>(this.#settings, "seek", (layer) =>
+			this.#board.pauseRive(layer.id),
+		);
+		this.#listen<{ id: string; time: number }>(
+			this.#board,
+			"rive-time",
+			({ id, time }) => {
+				const layer = this.#image.layers.find((item) => item.id === id);
+				if (!layer || layer.kind !== "rive") return;
+				layer.time = Math.round(time * 1000) / 1000;
+				this.#show();
+			},
+		);
+		this.#listen(this.#board, "rive-kind", () =>
+			this.#settings.show(this.#selected()),
+		);
+		this.#listen<{ id: string; fps: number; frames: number }>(
+			this.#board,
+			"rive-span",
+			({ id, fps, frames }) => {
+				this.#spans.set(id, { fps, frames });
+				this.#settings.show(this.#selected());
+			},
+		);
+		this.#listen<{ id: string; time: number }>(
+			this.#board,
+			"rive-clock",
+			({ id, time }) => this.#settings.clock(id, time),
+		);
+		this.#listen<{ message: string }>(
+			this.#board,
+			"rive-error",
+			({ message }) => this.#say(message),
+		);
 		this.#listen<TextLayer>(this.#settings, "grow-up", (layer) => {
 			const height = this.#board.heightOf(layer);
 			layer.y += layer.growUp ? -height : height;
@@ -257,6 +335,9 @@ class AdCreativeDesigner extends HTMLElement {
 			else layer.growUp = true;
 			this.#show();
 		});
+		this.#listen(this.#settings, "choose-font", () =>
+			this.#attempt(() => this.#listFonts()),
+		);
 		this.#listen<string>(this.#settings, "align", (edge) => this.#align(edge));
 		this.#listen<{ id: string; by: number }>(
 			this.#layers,
@@ -324,8 +405,11 @@ class AdCreativeDesigner extends HTMLElement {
 			if (this.#isChanged()) event.preventDefault();
 		});
 
+		const linked = new URLSearchParams(location.search).get("design");
 		this.#start(this.#design);
+		if (linked) this.#attempt(() => this.#open(linked));
 		this.#attempt(() => this.#list());
+		this.#attempt(() => this.#listFonts());
 		this.#attempt(async () =>
 			this.#showPalette((await api.getPalette()).colors),
 		);
@@ -396,8 +480,14 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#savedState = stateOf(this.#design);
 	}
 
+	#showLink(): void {
+		const { id } = this.#design;
+		history.replaceState(null, "", id ? `?design=${id}` : location.pathname);
+	}
+
 	#start(design: Design): void {
 		this.#design = design;
+		this.#showLink();
 		this.#current = 0;
 		this.#selection.clear();
 		this.#say("");
@@ -446,6 +536,16 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#offerColors();
 		this.#history.record();
 		this.#attempt(() => this.#findColors());
+		this.#attempt(() => this.#loadFonts());
+	}
+
+	async #listFonts(): Promise<void> {
+		this.#settings.showFonts(await this.#fonts.list());
+		await this.#loadFonts();
+	}
+
+	async #loadFonts(): Promise<void> {
+		if (await this.#fonts.load(this.#design.images)) this.#show();
 	}
 
 	async #findColors(): Promise<void> {
@@ -480,7 +580,9 @@ class AdCreativeDesigner extends HTMLElement {
 		}
 		if (this.#selection.size === 1 && this.#settings.pickForWords(color))
 			return;
-		const chosen = this.#selected().filter((layer) => layer.kind !== "image");
+		const chosen = this.#selected().filter(
+			(layer) => layer.kind !== "image" && layer.kind !== "rive",
+		);
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
 			else activeStop(layer.gradient).color = color;
@@ -567,9 +669,36 @@ class AdCreativeDesigner extends HTMLElement {
 		if (wasTyping) this.#settings.keepTyping();
 	}
 
+	#editingText(event: Event): boolean {
+		const target = event.composedPath()[0];
+		const element =
+			target instanceof Element
+				? target
+				: target instanceof Node
+					? target.parentElement
+					: null;
+		return Boolean(element?.closest("[contenteditable='true']"));
+	}
+
+	#isTyping(event: Event): boolean {
+		const target = event.composedPath()[0];
+		return (
+			this.#editingText(event) ||
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLInputElement &&
+				!["range", "color"].includes(target.type))
+		);
+	}
+
 	#press(event: KeyboardEvent): void {
 		const key = event.key.toLowerCase();
-		if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+		const isCommand = (event.metaKey || event.ctrlKey) && !event.altKey;
+		if (
+			this.#editingText(event) &&
+			!(isCommand && (key === "z" || key === "y"))
+		)
+			return;
+		if (isCommand) {
 			const isRedo = key === "y" ? !event.metaKey : event.shiftKey;
 			if (
 				(key === "z" || (key === "y" && isRedo)) &&
@@ -582,12 +711,7 @@ class AdCreativeDesigner extends HTMLElement {
 		}
 		if (event.key !== "Delete" && event.key !== "Backspace") return;
 		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		const target = event.composedPath()[0];
-		const isTyping =
-			target instanceof HTMLTextAreaElement ||
-			(target instanceof HTMLInputElement &&
-				!["range", "color"].includes(target.type));
-		if (isTyping || !this.#selection.size) return;
+		if (this.#isTyping(event) || !this.#selection.size) return;
 		event.preventDefault();
 		const [layer, ...others] = this.#selected();
 		if (layer?.kind === "gradient" && !others.length) {
@@ -605,23 +729,44 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#paste(event: ClipboardEvent): void {
-		const { files = [], types = [] } = event.clipboardData ?? {};
-		const copied = fromText(event.clipboardData?.getData("text/plain") ?? "");
+		if (this.#editingText(event)) return;
+		const data = event.clipboardData;
+		const { files = [], types = [] } = data ?? {};
+		const text = data?.getData("text/plain") ?? "";
+		const copied = fromText(text);
 		if (copied) {
 			event.preventDefault();
 			this.#attempt(() => this.#pasteCreative(copied));
 			return;
 		}
-		const images = [...files].filter((file) => file.type.startsWith("image/"));
-		const target = event.composedPath()[0];
-		const isTyping =
-			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLInputElement;
-		if (!images.length || (isTyping && types.includes("text/plain"))) return;
+		const list = [...files];
+		const images = list.filter((file) => file.type.startsWith("image/"));
+		const others = list.filter((file) => !file.type.startsWith("image/"));
+		if (others.length) {
+			event.preventDefault();
+			this.#attempt(async () => {
+				for (const file of others) {
+					const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+					if (isRive(head)) await this.#addRive(file);
+				}
+				if (this.#isTyping(event) && types.includes("text/plain")) return;
+				for (const file of images) await this.#addImage(file);
+			});
+			return;
+		}
+		if (images.length) {
+			if (this.#isTyping(event) && types.includes("text/plain")) return;
+			event.preventDefault();
+			this.#attempt(async () => {
+				for (const file of images) await this.#addImage(file);
+			});
+			return;
+		}
+		if (this.#isTyping(event)) return;
+		const svg = svgFile(text);
+		if (!svg) return;
 		event.preventDefault();
-		this.#attempt(async () => {
-			for (const file of images) await this.#addImage(file);
-		});
+		this.#attempt(() => this.#addImage(svg));
 	}
 
 	#selected(): Layer[] {
@@ -684,6 +829,56 @@ class AdCreativeDesigner extends HTMLElement {
 			lineHeight: 1.1,
 		});
 		this.#settings.focusText();
+	}
+
+	async #playOrPause(layer: RiveLayer): Promise<void> {
+		if (this.#board.isRivePlaying(layer.id)) {
+			const time = this.#board.pauseRive(layer.id);
+			if (time === undefined) return;
+			layer.time = Math.round(time * 1000) / 1000;
+			this.#show();
+			return;
+		}
+		await this.#board.playRive(layer);
+		this.#settings.show(this.#selected());
+	}
+
+	async #addRive(file: File): Promise<void> {
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		if (!isRive(bytes)) throw new Error("Use a Rive file");
+		const described = await describeRive(bytes).catch(() => {
+			throw new Error(`${file.name} could not be read`);
+		});
+		const hash = await crypto.subtle.digest("SHA-256", bytes);
+		const fileId = [...new Uint8Array(hash)]
+			.map((byte) => byte.toString(16).padStart(2, "0"))
+			.join("");
+		this.#sources.set(
+			fileId,
+			await readAsDataUrl(new Blob([bytes], { type: "application/rive" })),
+		);
+		const shape = described.width / described.height || 1;
+		const room = this.#heightOf(this.#image);
+		let width = Math.min(canvasWidth, room * shape);
+		let height = width / shape;
+		if (height > room) {
+			height = room;
+			width = height * shape;
+		}
+		this.#add({
+			kind: "rive",
+			id: crypto.randomUUID(),
+			x: 0,
+			y: 0,
+			width: Math.max(1, width),
+			height: Math.max(1, height),
+			rotation: 0,
+			fileId,
+			artboard: described.artboard,
+			animation: described.animation,
+			repeat: false,
+			time: 0,
+		});
 	}
 
 	async #addImage(file: File): Promise<void> {
@@ -755,6 +950,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const content = structuredClone(design);
 		await this.#upload(content.images);
 		design.id = (await api.saveDesign(content)).id;
+		this.#showLink();
 		if (this.#design === design) this.#savedState = stateOf(content);
 		this.#say("Saved");
 		await this.#list();
@@ -778,6 +974,7 @@ class AdCreativeDesigner extends HTMLElement {
 		await api.deleteDesign(id);
 		if (this.#design.id === id) {
 			this.#design.id = undefined;
+			this.#showLink();
 			this.#savedState = "";
 		}
 		this.#say(`Deleted ${title}`);
@@ -785,7 +982,12 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#draw(image: DesignImage): Promise<HTMLCanvasElement> {
-		return drawImage(image, sizeOf(this.#design, image), this.#sources);
+		return drawImage(
+			image,
+			sizeOf(this.#design, image),
+			this.#sources,
+			this.#board.riveStills(image),
+		);
 	}
 
 	async #upload(images: DesignImage[]): Promise<void> {

@@ -44,6 +44,17 @@ test("home page and shared assets (needs `npm run build`)", async () => {
 	}
 });
 
+test("a page file added while the server runs is served", async () => {
+	const url = `${base}/late/added.css`;
+	assert.equal((await fetch(url)).status, 404);
+	const client = join(temp, "none", "late", "client");
+	await mkdir(client, { recursive: true });
+	await writeFile(join(client, "added.css"), "p {}");
+	const response = await fetch(url);
+	assert.equal(response.status, 200);
+	assert.equal(await response.text(), "p {}");
+});
+
 test("a tool page is served", async () => {
 	const app = await createApp();
 	await once(app.listen(0, "127.0.0.1"), "listening");

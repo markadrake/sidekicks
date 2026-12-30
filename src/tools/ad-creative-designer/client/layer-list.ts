@@ -1,5 +1,7 @@
 import type { Layer } from "./api.js";
-import { button, find, shadow } from "./element.js";
+import { button, find, icon, shadow } from "./element.js";
+
+const gripIcon = "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01";
 
 function nameOf(layer: Layer): string {
 	switch (layer.kind) {
@@ -7,6 +9,8 @@ function nameOf(layer: Layer): string {
 			return layer.text.trim() || "Empty text";
 		case "image":
 			return "Image";
+		case "rive":
+			return "Rive";
 		case "gradient":
 			return layer.gradient.kind === "linear"
 				? "Linear gradient"
@@ -18,26 +22,17 @@ export class LayerList extends HTMLElement {
 	#root = shadow(
 		this,
 		"layer-list.css",
-		"<h2>Layers</h2><p>Add text or an image to start.</p><ol></ol>",
+		"<h2>Layers</h2><p>Right-click a creative to add to it.</p><ol></ol>",
 	);
 
 	show(layers: Layer[], selection: Set<string>): void {
 		find(this.#root, "p").hidden = layers.length > 0;
 		find(this.#root, "ol").replaceChildren(
-			...layers
-				.map((layer, index) =>
-					this.#item(layer, index, layers.length, selection),
-				)
-				.reverse(),
+			...layers.map((layer) => this.#item(layer, selection)).reverse(),
 		);
 	}
 
-	#item(
-		layer: Layer,
-		index: number,
-		count: number,
-		selection: Set<string>,
-	): HTMLLIElement {
+	#item(layer: Layer, selection: Set<string>): HTMLLIElement {
 		const { id } = layer;
 		const name = nameOf(layer);
 		const send = (type: string, detail: object) =>
@@ -49,26 +44,83 @@ export class LayerList extends HTMLElement {
 		select.ariaPressed = String(selection.has(id));
 		const text = document.createElement("span");
 		text.textContent = name;
-		select.append(text);
-		if ("placeholder" in layer && layer.placeholder) {
-			const placeholder = document.createElement("small");
-			placeholder.textContent = layer.placeholder;
-			select.append(placeholder);
-		}
+		const grip = document.createElement("i");
+		grip.title = `Drag to reorder ${name}`;
+		grip.append(icon(gripIcon));
+		select.append(grip, text);
 
-		const arrow = (symbol: string, label: string, by: 1 | -1) => {
-			const element = button(symbol, label, () => send("move", { id, by }));
-			element.disabled = index + by < 0 || index + by >= count;
-			return element;
-		};
 		const item = document.createElement("li");
 		item.append(
 			select,
-			arrow("↑", `Bring ${name} forward`, 1),
-			arrow("↓", `Send ${name} backward`, -1),
 			button("✕", `Remove ${name}`, () => send("remove", { id })),
 		);
+		this.#sortable(item, grip, (by) => send("move", { id, by }));
 		return item;
+	}
+
+	#sortable(
+		item: HTMLLIElement,
+		grip: HTMLElement,
+		move: (by: number) => void,
+	): void {
+		let moved = false;
+		grip.addEventListener("click", (event) => {
+			if (moved) event.stopPropagation();
+		});
+		grip.addEventListener("pointerdown", (start) => {
+			if (start.button !== 0) return;
+			moved = false;
+			grip.setPointerCapture(start.pointerId);
+			const list = find(this.#root, "ol");
+			const box = item.getBoundingClientRect();
+			const slot = document.createElement("li");
+			slot.dataset.slot = "";
+			slot.style.blockSize = `${box.height}px`;
+			const others = [...list.children].filter((other) => other !== item);
+			const from = [...list.children].indexOf(item);
+			const end = new AbortController();
+			const { signal } = end;
+
+			const drag = ({ clientY }: PointerEvent) => {
+				const by = clientY - start.clientY;
+				if (!moved && Math.abs(by) <= 3) return;
+				if (!moved) {
+					moved = true;
+					item.dataset.dragged = "";
+					item.style.left = `${box.left}px`;
+					item.style.width = `${box.width}px`;
+					item.before(slot);
+				}
+				item.style.top = `${box.top + by}px`;
+				const center = box.top + by + box.height / 2;
+				const next = others.find((other) => {
+					const { top, height } = other.getBoundingClientRect();
+					return center < top + height / 2;
+				});
+				if (next) next.before(slot);
+				else list.append(slot);
+				slot.scrollIntoView({ block: "nearest" });
+			};
+			const stop = () => {
+				end.abort();
+				slot.remove();
+				delete item.dataset.dragged;
+				item.removeAttribute("style");
+			};
+			grip.addEventListener("pointermove", drag, { signal });
+			grip.addEventListener("lostpointercapture", stop, { signal });
+			grip.addEventListener(
+				"pointerup",
+				() => {
+					const to = [...list.children]
+						.filter((other) => other !== item)
+						.indexOf(slot);
+					stop();
+					if (moved && to !== from) move(from - to);
+				},
+				{ signal },
+			);
+		});
 	}
 }
 
