@@ -111,6 +111,7 @@ jobs:
             sha=$(git rev-parse candidate)
             gh pr edit "$number" --remove-label "$QUEUE_LABEL"
             gh pr comment "$number" --body "Landed on $BASE_BRANCH as $sha."
+            git push origin --delete "$head" || echo "Could not delete $head"
             summary+="#$number landed"$'\n'
           done
 
