@@ -498,6 +498,11 @@
 				"additionalProperties": false,
 				"required": ["background", "layers"],
 				"properties": {
+					"name": {
+						"type": "string",
+						"description": "The creative's own name, such as Cover. Shown as Creative and its number when left out.",
+						"minLength": 1
+					},
 					"ratio": {
 						"type": "string",
 						"description": "Leave out to use the design's ratio",

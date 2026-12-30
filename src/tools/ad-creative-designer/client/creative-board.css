@@ -59,8 +59,24 @@ li {
 		align-items: center;
 		block-size: 2rem;
 
-		& span {
+		& input {
 			flex: 1;
+			min-inline-size: 0;
+			padding-inline: 0.35rem;
+			background: transparent;
+			border-color: transparent;
+			text-overflow: ellipsis;
+
+			&::placeholder {
+				color: inherit;
+				opacity: 1;
+			}
+
+			&:hover,
+			&:focus {
+				background: #ffffff;
+				border-color: color-mix(in srgb, currentcolor 40%, transparent);
+			}
 		}
 	}
 }

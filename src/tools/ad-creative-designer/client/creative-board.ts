@@ -18,7 +18,8 @@ const roomAround = { width: 64, height: 88 };
 class Creative {
 	readonly canvas = new DesignCanvas();
 	readonly item = document.createElement("li");
-	readonly #title = document.createElement("span");
+	readonly #name = document.createElement("input");
+	#image: DesignImage | undefined;
 	readonly #earlier: HTMLButtonElement;
 	readonly #later: HTMLButtonElement;
 	readonly #remove: HTMLButtonElement;
@@ -38,9 +39,21 @@ class Creative {
 		this.#remove = button("✕", "Remove creative", () =>
 			send("remove", { index: position() }),
 		);
+		this.#name.autocomplete = "off";
+		this.#name.title = "Rename this creative";
+		this.#name.addEventListener("input", () => {
+			if (!this.#image) return;
+			const name = this.#name.value.trim();
+			if (name) this.#image.name = name;
+			else delete this.#image.name;
+			send("edit", {});
+		});
+		this.#name.addEventListener("keydown", ({ key }) => {
+			if (key === "Enter") this.#name.blur();
+		});
 		const menu = document.createElement("menu");
 		menu.append(
-			this.#title,
+			this.#name,
 			button("Copy", "Copy this creative", () =>
 				send("copy", { index: position() }),
 			),
@@ -70,7 +83,11 @@ class Creative {
 		const { images, current, sources } = board;
 		const isCurrent = index === current;
 		this.item.ariaCurrent = String(isCurrent);
-		this.#title.textContent = `Creative ${index + 1}`;
+		this.#image = image;
+		this.#name.placeholder = `Creative ${index + 1}`;
+		this.#name.ariaLabel = `Name of creative ${index + 1}`;
+		const name = image.name ?? "";
+		if (this.#name.value.trim() !== name) this.#name.value = name;
 		this.#earlier.disabled = index === 0;
 		this.#later.disabled = index === images.length - 1;
 		this.#remove.disabled = images.length === 1;

@@ -27,7 +27,7 @@ const hex = (color: string, opacity: number) =>
 		.toString(16)
 		.padStart(2, "0")}`;
 
-function toCss(gradient: Gradient): string {
+export function toCss(gradient: Gradient): string {
 	const stops = [...gradient.stops]
 		.sort((a, b) => a.position - b.position)
 		.map(

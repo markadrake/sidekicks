@@ -5,7 +5,8 @@ import {
 	type TextLayer,
 } from "./api.js";
 import { button, find, shadow } from "./element.js";
-import { gradientControls } from "./gradient-controls.js";
+import type { GradientEditor } from "./gradient-editor.js";
+import "./gradient-editor.js";
 
 const fonts = [
 	"Arial",
@@ -203,46 +204,25 @@ export class LayerSettings extends HTMLElement {
 		];
 		form.replaceChildren(
 			heading,
-			...this.#fields(form, layer, [group(...placement)]),
+			...this.#fields(layer, [group(...placement)]),
 		);
 	}
 
-	#gradient(form: HTMLFormElement, layer: GradientLayer): HTMLElement {
-		const controls = document.createElement("section");
-		controls.append(
-			...gradientControls(
-				layer.gradient,
-				"gradient",
-				() => this.#edited(),
-				(action) => {
-					action();
-					this.#build(form, layer);
-					this.#edited();
-				},
-			),
-		);
-		this.#syncs.push(() => {
-			controls
-				.querySelectorAll<HTMLInputElement>("[type=color]")
-				.forEach((input, index) => {
-					input.value = layer.gradient.stops[index]?.color ?? input.value;
-				});
-		});
-		return controls;
+	#gradient(layer: GradientLayer): HTMLElement {
+		const editor = document.createElement("gradient-editor") as GradientEditor;
+		editor.addEventListener("edit", () => this.#edited());
+		this.#syncs.push(() => editor.show(layer.gradient));
+		return editor;
 	}
 
-	#fields(
-		form: HTMLFormElement,
-		layer: Layer,
-		placement: HTMLElement[],
-	): HTMLElement[] {
+	#fields(layer: Layer, placement: HTMLElement[]): HTMLElement[] {
 		switch (layer.kind) {
 			case "text":
 				return this.#textFields(layer, placement);
 			case "image":
 				return this.#imageFields(layer, placement);
 			case "gradient":
-				return [...placement, this.#gradient(form, layer)];
+				return [...placement, this.#gradient(layer)];
 		}
 	}
 

@@ -13,7 +13,14 @@ import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
 import { find, shadow } from "./element.js";
-import { gradientOf } from "./gradient-controls.js";
+import {
+	activeStop,
+	fewestStops,
+	gradientOf,
+	pickedStop,
+	pickStop,
+	removeStop,
+} from "./gradient.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
@@ -405,7 +412,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const chosen = this.#selected().filter((layer) => layer.kind !== "image");
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
-			else layer.gradient.stops[0]!.color = color;
+			else activeStop(layer.gradient).color = color;
 		}
 		if (!chosen.length) this.#image.background.color = color;
 		this.#show();
@@ -453,6 +460,18 @@ class AdCreativeDesigner extends HTMLElement {
 				!["range", "color"].includes(target.type));
 		if (isTyping || !this.#selection.size) return;
 		event.preventDefault();
+		const [layer, ...others] = this.#selected();
+		if (layer?.kind === "gradient" && !others.length) {
+			const { gradient } = layer;
+			const stop = pickedStop(gradient);
+			if (stop) {
+				if (gradient.stops.length <= fewestStops)
+					this.#say("A gradient needs at least two colors");
+				removeStop(gradient, stop);
+				this.#show();
+				return;
+			}
+		}
 		this.#remove(this.#selection);
 	}
 
@@ -475,6 +494,8 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#select(id?: string, add = false): void {
+		for (const layer of this.#image.layers)
+			if (layer.kind === "gradient") pickStop(layer.gradient);
 		if (id && add && this.#selection.has(id)) this.#selection.delete(id);
 		else {
 			if (!add) this.#selection.clear();

@@ -1,5 +1,6 @@
-import type { DesignImage, Layer } from "./api.js";
+import type { DesignImage, GradientLayer, Layer } from "./api.js";
 import { find, shadow } from "./element.js";
+import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
 import { Artwork, canvasWidth, rotationOf, type Sources } from "./render.js";
 
 type Point = { x: number; y: number };
@@ -37,6 +38,34 @@ function rotate({ x, y }: Point, degrees: number): Point {
 		y: x * Math.sin(angle) + y * Math.cos(angle),
 	};
 }
+
+const pinDistance = 30;
+
+function axisOf({ x, y, width, height, gradient }: GradientLayer) {
+	const center = { x: x + width / 2, y: y + height / 2 };
+	if (gradient.kind === "radial")
+		return { start: center, direction: { x: 1, y: 0 }, length: width / 2 };
+	const angle = (gradient.angle * Math.PI) / 180;
+	const direction = { x: Math.sin(angle), y: -Math.cos(angle) };
+	const length = Math.abs(width * direction.x) + Math.abs(height * direction.y);
+	return {
+		start: {
+			x: center.x - (direction.x * length) / 2,
+			y: center.y - (direction.y * length) / 2,
+		},
+		direction,
+		length,
+	};
+}
+
+const spot = (part: string, value: string, { x, y }: Point, text = "") => {
+	const element = document.createElement("span");
+	element.dataset[part] = value;
+	element.style.left = `${x}px`;
+	element.style.top = `${y}px`;
+	element.textContent = text;
+	return element;
+};
 
 export class DesignCanvas extends HTMLElement {
 	#root = shadow(
@@ -143,10 +172,94 @@ export class DesignCanvas extends HTMLElement {
 							handle.style.top = `${(end + 1) * 50}%`;
 							box.append(handle);
 						}
+						if (layer.kind === "gradient") box.append(...this.#guide(layer));
 					}
 					return box;
 				}),
 		);
+	}
+
+	#guide(layer: GradientLayer): HTMLElement[] {
+		const { gradient } = layer;
+		const { start, direction, length } = axisOf(layer);
+		const origin = { x: start.x - layer.x, y: start.y - layer.y };
+		const at = (share: number, away: number): Point => ({
+			x:
+				origin.x +
+				direction.x * length * share -
+				(direction.y * away) / this.#scale,
+			y:
+				origin.y +
+				direction.y * length * share +
+				(direction.x * away) / this.#scale,
+		});
+		const turn = `${Math.atan2(direction.y, direction.x)}rad`;
+		const line = spot("line", "", origin);
+		line.style.width = `${length}px`;
+		line.style.rotate = turn;
+		const [first, last] =
+			gradient.kind === "linear" ? ["Start", "End"] : ["Center", "Edge"];
+		const label = gradient.kind === "linear" ? "turn" : "label";
+		const active = activeStop(gradient);
+		return [
+			line,
+			spot(label, "", at(0, -pinDistance), first),
+			spot(label, "", at(1, -pinDistance), last),
+			...gradient.stops.map((stop, index) => {
+				const pin = spot(
+					"stop",
+					String(index),
+					at(stop.position / 100, pinDistance),
+				);
+				pin.style.rotate = turn;
+				pin.style.backgroundColor = stop.color;
+				pin.toggleAttribute("data-active", stop === active);
+				return pin;
+			}),
+		];
+	}
+
+	#pressGuide(event: PointerEvent, target: HTMLElement): boolean {
+		const { image, selection } = this.#view!;
+		const layer = image.layers.find(({ id }) => selection.has(id));
+		if (layer?.kind !== "gradient") return false;
+		const { gradient } = layer;
+		const from = this.#point(event);
+		const { start, direction, length } = axisOf(layer);
+		const along = (point: Point) =>
+			(((point.x - start.x) * direction.x + (point.y - start.y) * direction.y) /
+				length) *
+			100;
+		const edited = () => this.dispatchEvent(new CustomEvent("edit"));
+		const stop = gradient.stops[Number(target.dataset.stop ?? -1)];
+		if (stop) {
+			const grabbed = stop.position - along(from);
+			pickStop(gradient, stop);
+			edited();
+			this.#track(event, (point) => {
+				stop.position = toPosition(along(point) + grabbed);
+			});
+			return true;
+		}
+		if (target.dataset.turn !== undefined && gradient.kind === "linear") {
+			const center = {
+				x: layer.x + layer.width / 2,
+				y: layer.y + layer.height / 2,
+			};
+			const angleTo = ({ x, y }: Point) =>
+				(Math.atan2(y - center.y, x - center.x) * 180) / Math.PI;
+			const grabbed = gradient.angle - angleTo(from);
+			this.#track(event, (point) => {
+				gradient.angle = (Math.round(angleTo(point) + grabbed) + 720) % 360;
+			});
+			return true;
+		}
+		if (target.dataset.line === undefined) return false;
+		this.#track(event, this.#move(from), () => {
+			addStop(gradient, along(from));
+			edited();
+		});
+		return true;
 	}
 
 	#point({ clientX, clientY }: { clientX: number; clientY: number }): Point {
@@ -161,6 +274,7 @@ export class DesignCanvas extends HTMLElement {
 		if (event.button !== 0 || !this.#view) return;
 		const target = event.composedPath()[0] as HTMLElement;
 		const { image, selection } = this.#view;
+		if (this.#pressGuide(event, target)) return;
 		if (target.dataset.side) {
 			const layer = image.layers.find(({ id }) => selection.has(id));
 			if (layer)
