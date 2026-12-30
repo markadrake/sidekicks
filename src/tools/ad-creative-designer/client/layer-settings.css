@@ -73,6 +73,7 @@ textarea {
 h2,
 div,
 gradient-editor,
+focal-point,
 label:has(textarea, input:not([type])) {
 	grid-column: 1 / -1;
 	min-inline-size: 0;

@@ -131,6 +131,7 @@ function paintLayer(
 			Object.assign(element.style, {
 				height: layer.height ? `${layer.height}px` : "auto",
 				objectFit: layer.fit ?? "cover",
+				objectPosition: `${layer.focusX ?? 50}% ${layer.focusY ?? 50}%`,
 				maxWidth: "none",
 			});
 			if (layer.fullWidth)

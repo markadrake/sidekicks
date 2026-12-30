@@ -521,7 +521,7 @@
 					"fit": {
 						"type": "string",
 						"enum": ["cover", "contain"],
-						"description": "cover fills the box and crops the overflow evenly; contain shows the whole picture inside the box. Centered either way. cover when left out."
+						"description": "cover fills the box and crops the overflow; contain shows the whole picture inside the box. Placed by the focal point, which is the center unless set. cover when left out."
 					},
 					"fullWidth": {
 						"type": "boolean",
@@ -530,6 +530,18 @@
 					"fullHeight": {
 						"type": "boolean",
 						"description": "Makes the box span the canvas height, whatever y and height are"
+					},
+					"focusX": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 100,
+						"description": "Focal point in the picture, as a percent from its left. Keeps that spot in view when the picture is cropped by its box, up to 100 for the far right. 50 when left out."
+					},
+					"focusY": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 100,
+						"description": "Focal point in the picture, as a percent from its top. Keeps that spot in view when the picture is cropped by its box, up to 100 for the far bottom. 50 when left out."
 					}
 				}
 			},

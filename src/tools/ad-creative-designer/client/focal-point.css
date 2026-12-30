@@ -1,0 +1,42 @@
+:host {
+	display: grid;
+	gap: 0.3rem;
+	font-size: 0.85rem;
+}
+
+header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--space-s);
+}
+
+figure {
+	position: relative;
+	justify-self: center;
+	margin: 0;
+	line-height: 0;
+	cursor: crosshair;
+	touch-action: none;
+	user-select: none;
+}
+
+img {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 12rem;
+	border-radius: 0.3rem;
+}
+
+[name="point"] {
+	position: absolute;
+	inline-size: 1.4rem;
+	block-size: 1.4rem;
+	padding: 0;
+	translate: -50% -50%;
+	border: 3px solid #ffffff;
+	border-radius: 50%;
+	background: rgb(26 140 255 / 60%);
+	box-shadow: 0 0 0 1px #1d2b36;
+	cursor: grab;
+}

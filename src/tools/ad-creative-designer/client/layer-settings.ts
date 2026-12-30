@@ -5,6 +5,8 @@ import {
 	type TextLayer,
 } from "./api.js";
 import { button, find, shadow } from "./element.js";
+import type { FocalPoint } from "./focal-point.js";
+import "./focal-point.js";
 import type { GradientEditor } from "./gradient-editor.js";
 import "./gradient-editor.js";
 
@@ -67,6 +69,7 @@ export class LayerSettings extends HTMLElement {
 		<datalist id="fonts"></datalist>`,
 	);
 	heightOf: (layer: Layer) => number = () => 0;
+	sourceOf: (layer: ImageLayer) => string = () => "";
 	#syncs: (() => void)[] = [];
 	#locks = new Map<Lock, HTMLButtonElement>();
 	#edges = new Map<string, HTMLButtonElement>();
@@ -375,6 +378,7 @@ export class LayerSettings extends HTMLElement {
 					layer.fit = value as ImageLayer["fit"];
 				},
 			),
+			this.#focalPoint(layer),
 			...placement,
 			this.#position(
 				"Height",
@@ -400,6 +404,13 @@ export class LayerSettings extends HTMLElement {
 			),
 			this.#placeholder(layer),
 		];
+	}
+
+	#focalPoint(layer: ImageLayer): HTMLElement {
+		const picker = document.createElement("focal-point") as FocalPoint;
+		picker.addEventListener("edit", () => this.#edited());
+		this.#syncs.push(() => picker.show(layer, this.sourceOf(layer)));
+		return picker;
 	}
 
 	#font(layer: TextLayer): HTMLElement {

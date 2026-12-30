@@ -225,6 +225,7 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		for (const element of [this.#board, this.#settings])
 			this.#listen(element, "edit", () => this.#show());
+		this.#settings.sourceOf = ({ imageId }) => this.#sources.get(imageId) ?? "";
 		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
 		this.#listen<TextLayer>(this.#settings, "grow-up", (layer) => {
 			const height = this.#board.heightOf(layer);
