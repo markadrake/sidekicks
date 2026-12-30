@@ -6,7 +6,6 @@ import type {
 	Gradient,
 	TextLayer,
 } from "./api.js";
-import { patternSource } from "./pattern.js";
 import type { Size } from "./platforms.js";
 
 export const canvasWidth = 1080;
@@ -19,8 +18,6 @@ function createLayer({ id, kind }: AnyLayer): HTMLElement {
 	const tags = {
 		text: "p",
 		image: "img",
-		shape: "div",
-		pattern: "img",
 		group: "div",
 	};
 	const element = document.createElement(tags[kind]);
@@ -191,15 +188,6 @@ export function paintLayer(
 				objectPosition: `${layer.focusX ?? 50}% ${layer.focusY ?? 50}%`,
 				filter: layer.blur ? `blur(${layer.blur}px)` : "",
 			});
-			break;
-		case "shape":
-			paintSurface(element, layer);
-			element.style.height = `${layer.height}px`;
-			if (layer.shape === "ellipse") element.style.borderRadius = "50%";
-			break;
-		case "pattern":
-			setSource(element, patternSource(layer));
-			element.style.height = `${layer.height}px`;
 			break;
 		case "group":
 			paintSurface(element, layer);

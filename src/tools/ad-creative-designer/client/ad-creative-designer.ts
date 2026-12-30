@@ -87,8 +87,6 @@ class AdCreativeDesigner extends HTMLElement {
 				<menu>
 					<li><button type="button" name="add-text">Add text</button></li>
 					<li><button type="button" name="add-image">Add image</button></li>
-					<li><button type="button" name="add-shape">Add shape</button></li>
-					<li><button type="button" name="add-pattern">Add pattern</button></li>
 				</menu>
 				<menu aria-label="Stack selected layers">
 					<li><button type="button" name="stack-column">Stack in column</button></li>
@@ -177,35 +175,6 @@ class AdCreativeDesigner extends HTMLElement {
 			}),
 		);
 		this.#on("add-text", "click", () => this.#addText());
-		this.#on("add-shape", "click", () =>
-			this.#add({
-				kind: "shape",
-				id: crypto.randomUUID(),
-				x: 0,
-				y: 0,
-				width: 400,
-				height: 400,
-				rotation: 0,
-				shape: "rectangle",
-				fill: { kind: "solid", color: "#0b6e4f", opacity: 1 },
-			}),
-		);
-		this.#on("add-pattern", "click", () =>
-			this.#add({
-				kind: "pattern",
-				id: crypto.randomUUID(),
-				x: 0,
-				y: 0,
-				width: canvasWidth,
-				height: this.#heightOf(this.#image),
-				rotation: 0,
-				tileSize: 98,
-				border: 2,
-				density: 0.7,
-				seed: 1,
-				colors: ["#c85535", "#e88d3c", "#48a08e", "#4aa8c4", "#ffffff"],
-			}),
-		);
 		for (const direction of ["column", "row"] as const)
 			this.#on(`stack-${direction}`, "click", () =>
 				this.#attempt(async () => this.#stack(direction)),
@@ -454,7 +423,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const chosen = child ? [child] : this.#selected();
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
-			if (layer.kind === "shape" || layer.kind === "group")
+			if (layer.kind === "group")
 				layer.fill = { kind: "solid", color, opacity: 1 };
 		}
 		if (!chosen.length) this.#image.background.color = color;

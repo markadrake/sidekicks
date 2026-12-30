@@ -7,10 +7,6 @@ function nameOf(layer: AnyLayer): string {
 			return layer.text.trim() || "Empty text";
 		case "image":
 			return "Image";
-		case "shape":
-			return layer.shape === "ellipse" ? "Ellipse" : "Rectangle";
-		case "pattern":
-			return "Pattern";
 		case "group":
 			return layer.direction === "row" ? "Row" : "Column";
 	}

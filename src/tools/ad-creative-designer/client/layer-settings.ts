@@ -4,8 +4,6 @@ import type {
 	Fill,
 	GroupLayer,
 	ImageLayer,
-	PatternLayer,
-	ShapeLayer,
 	TextLayer,
 } from "./api.js";
 import { button, find, shadow } from "./element.js";
@@ -30,8 +28,6 @@ const edges = ["Left", "Center", "Right", "Top", "Middle", "Bottom"];
 const headings: Record<AnyLayer["kind"], string> = {
 	text: "Text",
 	image: "Image",
-	shape: "Shape",
-	pattern: "Pattern",
 	group: "Group",
 };
 
@@ -163,18 +159,6 @@ export class LayerSettings extends HTMLElement {
 					layer.width = value;
 				},
 			),
-			...(layer.kind === "shape" || layer.kind === "pattern"
-				? [
-						this.#number(
-							"Height",
-							{ min: 1 },
-							() => layer.height,
-							(value) => {
-								layer.height = value;
-							},
-						),
-					]
-				: []),
 			this.#number(
 				"Rotation",
 				{},
@@ -196,10 +180,6 @@ export class LayerSettings extends HTMLElement {
 				return this.#textFields(layer, placement);
 			case "image":
 				return this.#imageFields(layer, placement);
-			case "shape":
-				return this.#shapeFields(layer, placement);
-			case "pattern":
-				return this.#patternFields(layer, placement);
 			case "group":
 				return this.#groupFields(layer, placement);
 		}
@@ -326,122 +306,6 @@ export class LayerSettings extends HTMLElement {
 			),
 			crop,
 			this.#borderSection(layer),
-		];
-	}
-
-	#shapeFields(layer: ShapeLayer, placement: HTMLElement[]): HTMLElement[] {
-		return [
-			this.#select(
-				"Shape",
-				[
-					["rectangle", "Rectangle"],
-					["ellipse", "Ellipse"],
-				],
-				() => layer.shape,
-				(value) => {
-					layer.shape = value as ShapeLayer["shape"];
-				},
-			),
-			this.#cornerRadius(layer),
-			...placement,
-			group(
-				"Fill",
-				this.#fill(
-					() => layer.fill,
-					(fill) => {
-						layer.fill = fill;
-					},
-				),
-			),
-			this.#borderSection(layer),
-		];
-	}
-
-	#patternFields(layer: PatternLayer, placement: HTMLElement[]): HTMLElement[] {
-		const caption = document.createElement("span");
-		const density = document.createElement("input");
-		density.type = "range";
-		density.min = "0";
-		density.max = "100";
-		const slider = this.#bind(
-			"",
-			density,
-			() => Math.round(layer.density * 100),
-			(value) => {
-				layer.density = Number(value) / 100;
-			},
-		);
-		slider.prepend(caption);
-		this.#syncs.push(() => {
-			caption.textContent = `Density ${Math.round(layer.density * 100)}%`;
-		});
-
-		const colors = this.#list(
-			() => layer.colors.map((_, index) => index),
-			(index) => {
-				const name = `Color ${index + 1}`;
-				const input = document.createElement("input");
-				input.type = "color";
-				input.ariaLabel = name;
-				this.#watch(
-					input,
-					() => layer.colors[index] ?? ink,
-					(value) => {
-						layer.colors[index] = value;
-					},
-				);
-				const remove = button("✕", `Remove ${name}`, () => {
-					layer.colors.splice(index, 1);
-					this.#edited();
-				});
-				this.#syncs.push(() => {
-					remove.disabled = layer.colors.length <= 1;
-				});
-				const item = document.createElement("li");
-				item.append(input, remove);
-				return item;
-			},
-		);
-
-		return [
-			...placement,
-			this.#number(
-				"Tile size",
-				{ min: 20 },
-				() => layer.tileSize,
-				(value) => {
-					layer.tileSize = value;
-				},
-			),
-			this.#number(
-				"Border depth",
-				{ min: 0, step: 1 },
-				() => layer.border,
-				(value) => {
-					layer.border = value;
-				},
-			),
-			group(slider),
-			this.#number(
-				"Seed",
-				{ step: 1 },
-				() => layer.seed,
-				(value) => {
-					layer.seed = value;
-				},
-			),
-			button("Shuffle", "Shuffle the arrangement", () => {
-				layer.seed = Math.floor(Math.random() * 1_000_000);
-				this.#edited();
-			}),
-			group(
-				"Colors",
-				colors,
-				button("Add color", "Add color", () => {
-					layer.colors.push(layer.colors.at(-1) ?? ink);
-					this.#edited();
-				}),
-			),
 		];
 	}
 
