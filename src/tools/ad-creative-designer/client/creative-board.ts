@@ -1,4 +1,4 @@
-import type { DesignImage, Layer } from "./api.js";
+import type { DesignImage, PlacedLayer } from "./api.js";
 import { DesignCanvas } from "./design-canvas.js";
 import { button, find, shadow } from "./element.js";
 import { canvasWidth, type Sources } from "./render.js";
@@ -134,7 +134,7 @@ export class CreativeBoard extends HTMLElement {
 			[index]?.scrollIntoView({ block: "nearest", inline: "center" });
 	}
 
-	bounds(layer: Layer) {
+	bounds(layer: PlacedLayer) {
 		const { images = [], current = 0 } = this.#board ?? {};
 		const image = images[current];
 		const creative = image && this.#creatives.get(image);

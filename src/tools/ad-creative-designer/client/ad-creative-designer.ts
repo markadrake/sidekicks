@@ -2,17 +2,19 @@ import {
 	api,
 	type Design,
 	type DesignImage,
+	type Gradient,
 	type ImageFile,
+	isPlaced,
 	type Layer,
 	type PaletteColor,
+	type PlacedLayer,
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
 import { find, shadow } from "./element.js";
-import type { GradientList } from "./gradient-list.js";
-import "./gradient-list.js";
+import { gradientOf } from "./gradient-controls.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
@@ -78,6 +80,8 @@ class AdCreativeDesigner extends HTMLElement {
 				<menu>
 					<li><button type="button" name="add-text">Add text</button></li>
 					<li><button type="button" name="add-image">Add image</button></li>
+					<li><button type="button" name="add-linear">Add linear gradient</button></li>
+					<li><button type="button" name="add-radial">Add radial gradient</button></li>
 				</menu>
 				<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
 				<layer-list></layer-list>
@@ -89,14 +93,12 @@ class AdCreativeDesigner extends HTMLElement {
 			<layer-settings></layer-settings>
 			<label>This creative's ratio <select name="image-ratio"></select></label>
 			<label>Background <input type="color" name="background"></label>
-			<gradient-list></gradient-list>
 			<color-palette></color-palette>
 		</aside>`,
 	);
 	#board = find<CreativeBoard>(this.#root, "creative-board");
 	#layers = find<LayerList>(this.#root, "layer-list");
 	#settings = find<LayerSettings>(this.#root, "layer-settings");
-	#gradients = find<GradientList>(this.#root, "gradient-list");
 	#palette = find<ColorPalette>(this.#root, "color-palette");
 	#colors: PaletteColor[] = [];
 	#saved = find<SavedDesigns>(this.#root, "saved-designs");
@@ -154,6 +156,22 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#attempt(() => this.#download(this.#design.images[index]!)),
 		);
 		this.#on("add-text", "click", () => this.#addText());
+		this.#on("add-linear", "click", () =>
+			this.#addGradient(
+				gradientOf("linear", [
+					{ color: "#0b6e4f", opacity: 1, position: 0 },
+					{ color: "#102040", opacity: 1, position: 100 },
+				]),
+			),
+		);
+		this.#on("add-radial", "click", () =>
+			this.#addGradient(
+				gradientOf("radial", [
+					{ color: "#f4b342", opacity: 1, position: 0 },
+					{ color: "#f4b342", opacity: 0, position: 100 },
+				]),
+			),
+		);
 		this.#on("add-image", "click", () => this.#file.click());
 		this.#file.addEventListener("change", () =>
 			this.#attempt(async () => {
@@ -177,7 +195,7 @@ class AdCreativeDesigner extends HTMLElement {
 			"select",
 			({ id, add }) => this.#select(id, add),
 		);
-		for (const element of [this.#board, this.#settings, this.#gradients])
+		for (const element of [this.#board, this.#settings])
 			this.#listen(element, "edit", () => this.#show());
 		this.#listen<string>(this.#settings, "align", (edge) => this.#align(edge));
 		this.#listen<{ id: string; by: number }>(
@@ -349,7 +367,6 @@ class AdCreativeDesigner extends HTMLElement {
 		});
 		this.#layers.show(this.#image.layers, this.#selection);
 		this.#settings.show(this.#selected());
-		this.#gradients.show(this.#image);
 		this.#offerColors();
 	}
 
@@ -431,16 +448,28 @@ class AdCreativeDesigner extends HTMLElement {
 		change(this.#design);
 		images.forEach((image, index) => {
 			const shift = (this.#heightOf(image) - (before[index] ?? 0)) / 2;
-			for (const layer of image.layers) layer.y += shift;
+			for (const layer of image.layers.filter(isPlaced)) layer.y += shift;
 		});
 		this.#show();
 	}
 
-	#add(layer: Layer): void {
+	#add(layer: PlacedLayer): void {
 		this.#image.layers.push(layer);
 		this.#select(layer.id);
 		this.#align("Center");
 		this.#align("Middle");
+	}
+
+	#addGradient(gradient: Gradient): void {
+		const { layers } = this.#image;
+		const id = crypto.randomUUID();
+		const above = layers.findIndex((layer) => layer.kind !== "gradient");
+		layers.splice(above < 0 ? layers.length : above, 0, {
+			kind: "gradient",
+			id,
+			gradient,
+		});
+		this.#select(id);
 	}
 
 	#addText(): void {
@@ -494,7 +523,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#align(edge: string): void {
-		const layers = this.#selected();
+		const layers = this.#selected().filter(isPlaced);
 		const bounds = layers.map((layer) => this.#board.bounds(layer));
 		const left = Math.min(...bounds.map((box) => box.left));
 		const right = Math.max(...bounds.map((box) => box.right));

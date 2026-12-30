@@ -7,6 +7,10 @@ function nameOf(layer: Layer): string {
 			return layer.text.trim() || "Empty text";
 		case "image":
 			return "Image";
+		case "gradient":
+			return layer.gradient.kind === "linear"
+				? "Linear gradient"
+				: "Radial gradient";
 	}
 }
 

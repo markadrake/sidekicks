@@ -3,7 +3,9 @@ import type { components } from "../generated/api.js";
 type Schemas = components["schemas"];
 export type TextLayer = Schemas["TextLayer"];
 export type ImageLayer = Schemas["ImageLayer"];
-export type Layer = Schemas["Image"]["layers"][number];
+export type GradientLayer = Schemas["GradientLayer"];
+export type PlacedLayer = TextLayer | ImageLayer;
+export type Layer = PlacedLayer | GradientLayer;
 export type PaletteColor = Schemas["PaletteColor"];
 export type GradientStop = Schemas["GradientStop"];
 export type Gradient = Schemas["LinearGradient"] | Schemas["RadialGradient"];
@@ -22,6 +24,9 @@ async function call<Result>(path: string, body?: object): Promise<Result> {
 	if (!response.ok) throw new Error(result.error);
 	return result;
 }
+
+export const isPlaced = (layer: Layer): layer is PlacedLayer =>
+	layer.kind !== "gradient";
 
 export const api = {
 	listDesigns: () => call<{ designs: DesignSummary[] }>("designs"),

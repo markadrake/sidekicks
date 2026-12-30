@@ -1,4 +1,4 @@
-import type { DesignImage, Layer } from "./api.js";
+import { type DesignImage, isPlaced, type PlacedLayer } from "./api.js";
 import { find, shadow } from "./element.js";
 import { Artwork, canvasWidth, type Sources } from "./render.js";
 
@@ -61,7 +61,7 @@ export class DesignCanvas extends HTMLElement {
 		this.#drawSelection();
 	}
 
-	bounds(layer: Layer): Bounds {
+	bounds(layer: PlacedLayer): Bounds {
 		const { height } = this.#sizeOf(layer);
 		const angle = (layer.rotation * Math.PI) / 180;
 		const cos = Math.abs(Math.cos(angle));
@@ -78,7 +78,7 @@ export class DesignCanvas extends HTMLElement {
 		};
 	}
 
-	#sizeOf(layer: Layer): { width: number; height: number } {
+	#sizeOf(layer: PlacedLayer): { width: number; height: number } {
 		const element = this.#artwork.elementOf(layer);
 		if (!element) return { width: 0, height: 0 };
 		const { width, height } = getComputedStyle(element);
@@ -93,6 +93,7 @@ export class DesignCanvas extends HTMLElement {
 		const { image, selection } = this.#view;
 		this.#overlay.replaceChildren(
 			...image.layers
+				.filter(isPlaced)
 				.filter((layer) => selection.has(layer.id))
 				.map((layer) => {
 					const { width, height } = this.#sizeOf(layer);
@@ -134,7 +135,9 @@ export class DesignCanvas extends HTMLElement {
 		const target = event.composedPath()[0] as HTMLElement;
 		const { image, selection } = this.#view;
 		if (target.dataset.side) {
-			const layer = image.layers.find(({ id }) => selection.has(id));
+			const layer = image.layers
+				.filter(isPlaced)
+				.find(({ id }) => selection.has(id));
 			if (layer)
 				this.#track(
 					event,
@@ -197,6 +200,7 @@ export class DesignCanvas extends HTMLElement {
 	#move(from: Point): (point: Point) => void {
 		const { image, selection } = this.#view ?? {};
 		const moving = (image?.layers ?? [])
+			.filter(isPlaced)
 			.filter((layer) => selection?.has(layer.id))
 			.map((layer) => ({ layer, x: layer.x, y: layer.y }));
 		return (point) => {
@@ -208,7 +212,7 @@ export class DesignCanvas extends HTMLElement {
 	}
 
 	#resize(
-		layer: Layer,
+		layer: PlacedLayer,
 		from: Point,
 		side: number,
 		end: number,

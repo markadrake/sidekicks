@@ -57,9 +57,34 @@ textarea {
 
 h2,
 div,
+section,
 label:has(textarea, input:not([type])) {
 	grid-column: 1 / -1;
 	min-inline-size: 0;
+}
+
+section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-s);
+
+	& li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+		gap: var(--space-s);
+		align-items: end;
+		margin-block-end: var(--space-s);
+	}
+
+	& [type="range"] {
+		margin: 0;
+		padding: 0;
+		accent-color: var(--colour-accent);
+	}
+
+	& [type="color"] {
+		inline-size: 2.5rem;
+	}
 }
 
 [hidden] {

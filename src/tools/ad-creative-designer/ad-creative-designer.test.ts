@@ -44,30 +44,34 @@ const design = (imageId?: string) => ({
 	images: [
 		{
 			background: { kind: "solid", color: "#102040" },
-			gradients: [
+			layers: [
 				{
-					kind: "linear",
-					angle: 135,
-					stops: [
-						{ color: "#0b6e4f", opacity: 1, position: 0 },
-						{ color: "#102040", opacity: 0, position: 100 },
-					],
+					kind: "gradient",
+					id: "g",
+					gradient: {
+						kind: "linear",
+						angle: 135,
+						stops: [
+							{ color: "#0b6e4f", opacity: 1, position: 0 },
+							{ color: "#102040", opacity: 0, position: 100 },
+						],
+					},
 				},
+				...(imageId
+					? [
+							{
+								kind: "image",
+								id: "a",
+								x: 0,
+								y: 0,
+								width: 100,
+								rotation: 0,
+								blur: 0,
+								imageId,
+							},
+						]
+					: []),
 			],
-			layers: imageId
-				? [
-						{
-							kind: "image",
-							id: "a",
-							x: 0,
-							y: 0,
-							width: 100,
-							rotation: 0,
-							blur: 0,
-							imageId,
-						},
-					]
-				: [],
 		},
 	],
 });

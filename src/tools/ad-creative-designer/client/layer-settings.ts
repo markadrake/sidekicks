@@ -1,5 +1,13 @@
-import type { ImageLayer, Layer, TextLayer } from "./api.js";
+import {
+	type GradientLayer,
+	type ImageLayer,
+	isPlaced,
+	type Layer,
+	type PlacedLayer,
+	type TextLayer,
+} from "./api.js";
 import { find, shadow } from "./element.js";
+import { gradientControls } from "./gradient-controls.js";
 
 const fonts = [
 	"Arial",
@@ -19,6 +27,7 @@ const edges = ["Left", "Center", "Right", "Top", "Middle", "Bottom"];
 const headings: Record<Layer["kind"], string> = {
 	text: "Text",
 	image: "Image",
+	gradient: "Gradient",
 };
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -77,6 +86,7 @@ export class LayerSettings extends HTMLElement {
 
 	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
+		find(this.#root, "fieldset").hidden = !selected.some(isPlaced);
 		const form = find<HTMLFormElement>(this.#root, "form");
 		form.hidden = selected.length !== 1;
 		const [layer] = selected;
@@ -107,6 +117,10 @@ export class LayerSettings extends HTMLElement {
 		this.#text = undefined;
 		const heading = document.createElement("h2");
 		heading.textContent = headings[layer.kind];
+		if (!isPlaced(layer)) {
+			form.replaceChildren(heading, this.#gradient(form, layer));
+			return;
+		}
 		const placement = [
 			this.#number(
 				"X",
@@ -147,7 +161,24 @@ export class LayerSettings extends HTMLElement {
 		);
 	}
 
-	#fields(layer: Layer, placement: HTMLElement[]): HTMLElement[] {
+	#gradient(form: HTMLFormElement, layer: GradientLayer): HTMLElement {
+		const controls = document.createElement("section");
+		controls.append(
+			...gradientControls(
+				layer.gradient,
+				"gradient",
+				() => this.#edited(),
+				(action) => {
+					action();
+					this.#build(form, layer);
+					this.#edited();
+				},
+			),
+		);
+		return controls;
+	}
+
+	#fields(layer: PlacedLayer, placement: HTMLElement[]): HTMLElement[] {
 		switch (layer.kind) {
 			case "text":
 				return this.#textFields(layer, placement);

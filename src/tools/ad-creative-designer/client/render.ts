@@ -8,7 +8,9 @@ export const canvasHeight = ({ width, height }: Size) =>
 export type Sources = Map<string, string>;
 
 function createLayer({ id, kind }: Layer): HTMLElement {
-	const element = document.createElement(kind === "text" ? "p" : "img");
+	const element = document.createElement(
+		{ text: "p", image: "img", gradient: "div" }[kind],
+	);
 	element.dataset.layer = id;
 	element.dataset.kind = kind;
 	return element;
@@ -61,6 +63,15 @@ function paintLayer(
 	sources: Sources,
 ): void {
 	element.removeAttribute("style");
+	if (layer.kind === "gradient") {
+		Object.assign(element.style, {
+			position: "absolute",
+			inset: "0",
+			backgroundImage: toCss(layer.gradient),
+			pointerEvents: "none",
+		});
+		return;
+	}
 	Object.assign(element.style, {
 		position: "absolute",
 		left: `${layer.x}px`,
@@ -94,7 +105,6 @@ function paintFrame(
 		height: `${height}px`,
 		overflow: "hidden",
 		backgroundColor: image.background.color,
-		backgroundImage: (image.gradients ?? []).map(toCss).reverse().join(", "),
 		textRendering: "geometricPrecision",
 	});
 }

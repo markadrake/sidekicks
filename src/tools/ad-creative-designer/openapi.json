@@ -503,23 +503,9 @@
 							}
 						}
 					},
-					"gradients": {
-						"type": "array",
-						"description": "Painted over the background color and behind the layers, back to front: the last gradient is on top. Use transparent stops to let the ones behind show through.",
-						"items": {
-							"oneOf": [
-								{
-									"$ref": "#/components/schemas/LinearGradient"
-								},
-								{
-									"$ref": "#/components/schemas/RadialGradient"
-								}
-							]
-						}
-					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through.",
 						"items": {
 							"oneOf": [
 								{
@@ -527,6 +513,9 @@
 								},
 								{
 									"$ref": "#/components/schemas/ImageLayer"
+								},
+								{
+									"$ref": "#/components/schemas/GradientLayer"
 								}
 							]
 						}
@@ -919,6 +908,33 @@
 						"items": {
 							"$ref": "#/components/schemas/GeneratedImage"
 						}
+					}
+				}
+			},
+			"GradientLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["kind", "id", "gradient"],
+				"description": "Fills the whole canvas",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["gradient"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"gradient": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
 					}
 				}
 			}
