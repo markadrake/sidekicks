@@ -1,8 +1,6 @@
 :host {
 	display: block;
 	position: relative;
-	overflow: hidden;
-	background: color-mix(in srgb, var(--colour-text) 12%, var(--colour-surface));
 }
 
 section {

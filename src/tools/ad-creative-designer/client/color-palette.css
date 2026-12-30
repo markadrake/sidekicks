@@ -1,0 +1,50 @@
+:host {
+	display: block;
+}
+
+ul {
+	display: grid;
+	gap: 0.25rem;
+}
+
+li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.25rem;
+
+	& button:first-child {
+		display: flex;
+		gap: var(--space-s);
+		align-items: center;
+		text-align: start;
+
+		& span:first-child {
+			flex: none;
+			inline-size: 1.4rem;
+			block-size: 1.4rem;
+			border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+			border-radius: 0.2rem;
+		}
+
+		& span:last-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+}
+
+form {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 0.25rem;
+	margin-block-start: var(--space-s);
+}
+
+input[type="color"] {
+	inline-size: 2.5rem;
+}
+
+[hidden] {
+	display: none;
+}

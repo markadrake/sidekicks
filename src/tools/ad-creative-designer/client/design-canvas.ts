@@ -1,23 +1,19 @@
-import type { DesignImage, Layer } from "./api.js";
+import type { AnyLayer, DesignImage, Layer } from "./api.js";
 import { find, shadow } from "./element.js";
-import {
-	canvasWidth,
-	createLayer,
-	paintFrame,
-	paintLayer,
-	type Sources,
-} from "./render.js";
+import { Artwork, canvasWidth, type Sources } from "./render.js";
 
 type Point = { x: number; y: number };
 export type View = {
 	image: DesignImage;
 	height: number;
+	scale: number;
 	sources: Sources;
 	selection: Set<string>;
 };
 type Bounds = { left: number; right: number; top: number; bottom: number };
+type Placed = { layer: AnyLayer; top: Layer; rotation: number };
 
-const minimumWidth = 10;
+const minimumSize = 10;
 
 function rotate({ x, y }: Point, degrees: number): Point {
 	const angle = (degrees * Math.PI) / 180;
@@ -27,50 +23,57 @@ function rotate({ x, y }: Point, degrees: number): Point {
 	};
 }
 
+function place(layer: AnyLayer, top: Layer, turn: number): Placed[] {
+	const rotation = turn + layer.rotation;
+	const children: AnyLayer[] = layer.kind === "group" ? layer.children : [];
+	return [
+		{ layer, top, rotation },
+		...children.flatMap((child) => place(child, top, rotation)),
+	];
+}
+
 export class DesignCanvas extends HTMLElement {
 	#root = shadow(
 		this,
 		"design-canvas.css",
-		`<section><div></div><aside aria-hidden="true"></aside></section>`,
+		`<section><aside aria-hidden="true"></aside></section>`,
 	);
 	#stage = find(this.#root, "section");
-	#frame = find(this.#root, "div");
+	#artwork = new Artwork();
 	#overlay = find(this.#root, "aside");
-	#elements = new Map<string, HTMLElement>();
 	#view: View | undefined;
 	#scale = 1;
 
 	constructor() {
 		super();
-		new ResizeObserver(() => this.#fit()).observe(this);
-		this.#frame.addEventListener("load", () => this.#drawSelection(), true);
-		this.#frame.addEventListener("dragstart", (event) =>
+		this.#stage.prepend(this.#artwork.frame);
+		this.#artwork.frame.addEventListener(
+			"load",
+			() => this.#drawSelection(),
+			true,
+		);
+		this.#artwork.frame.addEventListener("dragstart", (event) =>
 			event.preventDefault(),
 		);
 		this.addEventListener("pointerdown", (event) => this.#press(event));
+		this.addEventListener("dblclick", (event) => this.#enter(event));
 	}
 
 	show(view: View): void {
 		this.#view = view;
-		paintFrame(this.#frame, view.image, view.height);
-		const current = new Set(view.image.layers.map((layer) => layer.id));
-		for (const [id, element] of this.#elements) {
-			if (current.has(id)) continue;
-			element.remove();
-			this.#elements.delete(id);
-		}
-		view.image.layers.forEach((layer, index) => {
-			const element = this.#elements.get(layer.id) ?? createLayer(layer);
-			this.#elements.set(layer.id, element);
-			paintLayer(element, layer, view.sources);
-			if (this.#frame.children[index] !== element)
-				this.#frame.insertBefore(element, this.#frame.children[index] ?? null);
-		});
-		this.#fit();
+		this.#artwork.paint(view.image, view.height, view.sources);
+		this.#scale = view.scale;
+		this.style.width = `${canvasWidth * view.scale}px`;
+		this.style.height = `${view.height * view.scale}px`;
+		this.#stage.style.width = `${canvasWidth}px`;
+		this.#stage.style.height = `${view.height}px`;
+		this.#stage.style.transform = `scale(${view.scale})`;
+		this.#stage.style.setProperty("--scale", String(view.scale));
+		this.#drawSelection();
 	}
 
 	bounds(layer: Layer): Bounds {
-		const height = this.#heightOf(layer);
+		const { height } = this.#sizeOf(layer);
 		const angle = (layer.rotation * Math.PI) / 180;
 		const cos = Math.abs(Math.cos(angle));
 		const sin = Math.abs(Math.sin(angle));
@@ -86,51 +89,53 @@ export class DesignCanvas extends HTMLElement {
 		};
 	}
 
-	#heightOf(layer: Layer): number {
-		const element = this.#elements.get(layer.id);
-		return element ? Number.parseFloat(getComputedStyle(element).height) : 0;
+	#sizeOf(layer: AnyLayer): { width: number; height: number } {
+		const element = this.#artwork.elementOf(layer);
+		if (!element) return { width: 0, height: 0 };
+		const { width, height } = getComputedStyle(element);
+		return {
+			width: Number.parseFloat(width) || 0,
+			height: Number.parseFloat(height) || 0,
+		};
 	}
 
-	#fit(): void {
-		if (!this.#view) return;
-		const margin = 24;
-		const { height } = this.#view;
-		this.#scale = Math.max(
-			0.05,
-			Math.min(
-				(this.clientWidth - margin * 2) / canvasWidth,
-				(this.clientHeight - margin * 2) / height,
-			),
-		);
-		Object.assign(this.#stage.style, {
-			width: `${canvasWidth}px`,
-			height: `${height}px`,
-			left: `${(this.clientWidth - canvasWidth * this.#scale) / 2}px`,
-			top: `${(this.clientHeight - height * this.#scale) / 2}px`,
-			transform: `scale(${this.#scale})`,
+	#centerOf(layer: AnyLayer): Point {
+		const element = this.#artwork.elementOf(layer);
+		if (!element) return { x: 0, y: 0 };
+		const box = element.getBoundingClientRect();
+		return this.#point({
+			clientX: box.x + box.width / 2,
+			clientY: box.y + box.height / 2,
 		});
-		this.#stage.style.setProperty("--scale", String(this.#scale));
-		this.#drawSelection();
+	}
+
+	#placed(): Placed[] {
+		return (
+			this.#view?.image.layers.flatMap((layer) => place(layer, layer, 0)) ?? []
+		);
 	}
 
 	#drawSelection(): void {
 		if (!this.#view) return;
-		const { image, selection } = this.#view;
+		const { selection } = this.#view;
 		this.#overlay.replaceChildren(
-			...image.layers
-				.filter((layer) => selection.has(layer.id))
-				.map((layer) => {
+			...this.#placed()
+				.filter(({ layer }) => selection.has(layer.id))
+				.map(({ layer, rotation }) => {
+					const { width, height } = this.#sizeOf(layer);
+					const center = this.#centerOf(layer);
 					const box = document.createElement("div");
 					Object.assign(box.style, {
-						left: `${layer.x}px`,
-						top: `${layer.y}px`,
-						width: `${layer.width}px`,
-						height: `${this.#heightOf(layer)}px`,
-						transform: `rotate(${layer.rotation}deg)`,
+						left: `${center.x - width / 2}px`,
+						top: `${center.y - height / 2}px`,
+						width: `${width}px`,
+						height: `${height}px`,
+						transform: `rotate(${rotation}deg)`,
 					});
 					if (selection.size === 1) {
+						const sidesOnly = layer.kind === "text" || layer.kind === "group";
 						for (const side of [-1, 1]) {
-							for (const end of layer.kind === "text" ? [0] : [-1, 1]) {
+							for (const end of sidesOnly ? [0] : [-1, 1]) {
 								const handle = document.createElement("span");
 								handle.dataset.side = String(side);
 								handle.dataset.end = String(end);
@@ -145,42 +150,63 @@ export class DesignCanvas extends HTMLElement {
 		);
 	}
 
-	#point(event: PointerEvent): Point {
+	#point({ clientX, clientY }: { clientX: number; clientY: number }): Point {
 		const box = this.#stage.getBoundingClientRect();
 		return {
-			x: (event.clientX - box.left) / this.#scale,
-			y: (event.clientY - box.top) / this.#scale,
+			x: (clientX - box.left) / this.#scale,
+			y: (clientY - box.top) / this.#scale,
 		};
+	}
+
+	#layersAt(path: EventTarget[]): string[] {
+		return path.flatMap((node) =>
+			node instanceof HTMLElement && node.dataset.layer
+				? [node.dataset.layer]
+				: [],
+		);
 	}
 
 	#press(event: PointerEvent): void {
 		if (event.button !== 0 || !this.#view) return;
-		const target = event.composedPath()[0] as HTMLElement;
-		const { image, selection } = this.#view;
+		const path = event.composedPath();
+		const target = path[0] as HTMLElement;
+		const { selection } = this.#view;
 		if (target.dataset.side) {
-			const layer = image.layers.find(({ id }) => selection.has(id));
-			if (layer)
+			const placed = this.#placed().find(({ layer }) =>
+				selection.has(layer.id),
+			);
+			if (placed)
 				this.#track(
 					event,
 					this.#resize(
-						layer,
+						placed,
+						this.#point(event),
 						Number(target.dataset.side),
 						Number(target.dataset.end),
 					),
 				);
 			return;
 		}
-		const id = target.dataset.layer;
+		const ids = this.#layersAt(path);
+		const held = ids.find((id) => selection.has(id));
+		const id = held ?? ids.at(-1);
 		if (!id) {
 			this.#select();
 			return;
 		}
-		const wasSelected = selection.has(id);
+		const wasSelected = held !== undefined;
 		if (event.shiftKey || !wasSelected) this.#select(id, event.shiftKey);
 		if (event.shiftKey && wasSelected) return;
 		this.#track(event, this.#move(this.#point(event)), () => {
 			if (wasSelected && !event.shiftKey) this.#select(id);
 		});
+	}
+
+	#enter(event: MouseEvent): void {
+		if (event.shiftKey) return;
+		const target = this.#root.elementFromPoint(event.clientX, event.clientY);
+		const id = target?.closest<HTMLElement>("[data-layer]")?.dataset.layer;
+		if (id) this.#select(id);
 	}
 
 	#select(id?: string, add = false): void {
@@ -218,45 +244,66 @@ export class DesignCanvas extends HTMLElement {
 	}
 
 	#move(from: Point): (point: Point) => void {
-		const { image, selection } = this.#view!;
-		const starts = image.layers
-			.filter((layer) => selection.has(layer.id))
-			.map((layer) => ({ layer, x: layer.x, y: layer.y }));
+		const selection = this.#view?.selection;
+		const starts = this.#placed()
+			.filter(({ layer }) => selection?.has(layer.id))
+			.map(({ top }) => top);
+		const moving = [...new Set(starts)].map((layer) => ({
+			layer,
+			x: layer.x,
+			y: layer.y,
+		}));
 		return (point) => {
-			for (const { layer, x, y } of starts) {
+			for (const { layer, x, y } of moving) {
 				layer.x = x + point.x - from.x;
 				layer.y = y + point.y - from.y;
 			}
 		};
 	}
 
-	#resize(layer: Layer, side: number, end: number): (point: Point) => void {
-		const { width, rotation } = layer;
-		const height = this.#heightOf(layer);
+	#resize(
+		{ layer, top, rotation }: Placed,
+		from: Point,
+		side: number,
+		end: number,
+	): (point: Point) => void {
+		const { width } = layer;
+		const { height } = this.#sizeOf(layer);
 		const anchorEnd = end === 0 ? -1 : -end;
 		const corner = rotate(
 			{ x: (-side * width) / 2, y: (anchorEnd * height) / 2 },
 			rotation,
 		);
 		const anchor = {
-			x: layer.x + width / 2 + corner.x,
-			y: layer.y + height / 2 + corner.y,
+			x: top.x + width / 2 + corner.x,
+			y: top.y + height / 2 + corner.y,
 		};
-		const reach = rotate({ x: side * width, y: end * height }, rotation);
-		const length = reach.x ** 2 + reach.y ** 2;
+		const cropped =
+			"height" in layer && layer.height !== undefined ? layer : undefined;
 		return (point) => {
-			const factor =
-				((point.x - anchor.x) * reach.x + (point.y - anchor.y) * reach.y) /
-				length;
-			layer.width = Math.max(minimumWidth, width * factor);
-			paintLayer(this.#elements.get(layer.id)!, layer, this.#view!.sources);
-			const newHeight = this.#heightOf(layer);
+			const drag = rotate(
+				{ x: point.x - from.x, y: point.y - from.y },
+				-rotation,
+			);
+			if (layer.kind === "image" && !cropped) {
+				const factor =
+					1 +
+					(drag.x * side * width + drag.y * end * height) /
+						(width ** 2 + height ** 2);
+				layer.width = Math.max(minimumSize, width * factor);
+			} else layer.width = Math.max(minimumSize, width + side * drag.x);
+			if (cropped)
+				cropped.height = Math.max(minimumSize, height + end * drag.y);
+			if (layer !== top || !this.#view) return;
+			const { image, height: canvasHeight, sources } = this.#view;
+			this.#artwork.paint(image, canvasHeight, sources);
+			const newHeight = this.#sizeOf(layer).height;
 			const center = rotate(
 				{ x: (side * layer.width) / 2, y: (-anchorEnd * newHeight) / 2 },
 				rotation,
 			);
-			layer.x = anchor.x + center.x - layer.width / 2;
-			layer.y = anchor.y + center.y - newHeight / 2;
+			top.x = anchor.x + center.x - layer.width / 2;
+			top.y = anchor.y + center.y - newHeight / 2;
 		};
 	}
 }

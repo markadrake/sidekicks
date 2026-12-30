@@ -1,0 +1,34 @@
+@import url("fill-editor.css");
+
+:host {
+	gap: var(--space-m);
+}
+
+menu {
+	display: flex;
+	gap: 0.25rem;
+}
+
+article {
+	display: grid;
+	gap: var(--space-s);
+	padding: var(--space-s);
+	border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+	border-radius: 0.3rem;
+
+	& header {
+		display: grid;
+		grid-template-columns: 1fr repeat(3, auto);
+		gap: 0.25rem;
+		align-items: center;
+
+		& h2 {
+			margin: 0;
+		}
+	}
+}
+
+section {
+	display: grid;
+	gap: var(--space-s);
+}

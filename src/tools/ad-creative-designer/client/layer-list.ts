@@ -1,5 +1,20 @@
-import type { Layer } from "./api.js";
+import type { AnyLayer, Layer } from "./api.js";
 import { button, find, shadow } from "./element.js";
+
+function nameOf(layer: AnyLayer): string {
+	switch (layer.kind) {
+		case "text":
+			return layer.text.trim() || "Empty text";
+		case "image":
+			return "Image";
+		case "shape":
+			return layer.shape === "ellipse" ? "Ellipse" : "Rectangle";
+		case "pattern":
+			return "Pattern";
+		case "group":
+			return layer.direction === "row" ? "Row" : "Column";
+	}
+}
 
 export class LayerList extends HTMLElement {
 	#root = shadow(
@@ -12,36 +27,65 @@ export class LayerList extends HTMLElement {
 		find(this.#root, "p").hidden = layers.length > 0;
 		find(this.#root, "ol").replaceChildren(
 			...layers
-				.map((layer, index) => {
-					const name =
-						layer.kind === "text" ? layer.text.trim() || "Empty text" : "Image";
-					const send = (type: string, detail: object) =>
-						this.dispatchEvent(new CustomEvent(type, { detail }));
-					const select = button(name, `Select ${name}`, (event) =>
-						send("select", { id: layer.id, add: event.shiftKey }),
-					);
-					select.ariaPressed = String(selection.has(layer.id));
-					const forward = button("↑", `Bring ${name} forward`, () =>
-						send("move", { from: index, to: index + 1 }),
-					);
-					forward.disabled = index === layers.length - 1;
-					const backward = button("↓", `Send ${name} backward`, () =>
-						send("move", { from: index, to: index - 1 }),
-					);
-					backward.disabled = index === 0;
-					const item = document.createElement("li");
-					item.append(
-						select,
-						forward,
-						backward,
-						button("✕", `Remove ${name}`, () =>
-							send("remove", { id: layer.id }),
-						),
-					);
-					return item;
-				})
+				.map((layer, index) =>
+					this.#item(layer, index, layers.length, selection, false),
+				)
 				.reverse(),
 		);
+	}
+
+	#item(
+		layer: AnyLayer,
+		index: number,
+		count: number,
+		selection: Set<string>,
+		isChild: boolean,
+	): HTMLLIElement {
+		const { id } = layer;
+		const name = nameOf(layer);
+		const send = (type: string, detail: object) =>
+			this.dispatchEvent(new CustomEvent(type, { detail }));
+
+		const select = button("", `Select ${name}`, (event) =>
+			send("select", { id, add: event.shiftKey }),
+		);
+		select.ariaPressed = String(selection.has(id));
+		const text = document.createElement("span");
+		text.textContent = name;
+		select.append(text);
+		if ("placeholder" in layer && layer.placeholder) {
+			const placeholder = document.createElement("small");
+			placeholder.textContent = layer.placeholder;
+			select.append(placeholder);
+		}
+
+		const arrow = (symbol: string, label: string, by: 1 | -1) => {
+			const element = button(symbol, label, () => send("move", { id, by }));
+			element.disabled = index + by < 0 || index + by >= count;
+			return element;
+		};
+		const item = document.createElement("li");
+		item.append(
+			select,
+			isChild
+				? arrow("↑", `Move ${name} earlier`, -1)
+				: arrow("↑", `Bring ${name} forward`, 1),
+			isChild
+				? arrow("↓", `Move ${name} later`, 1)
+				: arrow("↓", `Send ${name} backward`, -1),
+			button("✕", `Remove ${name}`, () => send("remove", { id })),
+		);
+
+		if (layer.kind === "group") {
+			const list = document.createElement("ol");
+			list.append(
+				...layer.children.map((child, position) =>
+					this.#item(child, position, layer.children.length, selection, true),
+				),
+			);
+			item.append(list);
+		}
+		return item;
 	}
 }
 

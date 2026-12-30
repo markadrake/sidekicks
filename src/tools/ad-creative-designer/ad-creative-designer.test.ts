@@ -44,6 +44,16 @@ const design = (imageId?: string) => ({
 	images: [
 		{
 			background: { kind: "solid", color: "#102040" },
+			gradients: [
+				{
+					kind: "linear",
+					angle: 135,
+					stops: [
+						{ color: "#0b6e4f", opacity: 1, position: 0 },
+						{ color: "#102040", opacity: 0, position: 100 },
+					],
+				},
+			],
 			layers: imageId
 				? [
 						{
@@ -95,12 +105,23 @@ test("an image lives as long as a design uses it", async () => {
 	assert.equal((await call("images/get", { id: imageId })).status, 404);
 });
 
+test("a design keeps several images in order", async () => {
+	const [image] = design().images;
+	const images = [image, { ...image, ratio: "1:1" }];
+	const { id } = (await call("designs", { ...design(), images })).body;
+	assert.deepEqual((await call("designs/get", { id })).body.images, images);
+	await call("designs/delete", { id });
+});
+
 test("invalid designs are refused", async () => {
 	for (const bad of [
 		design("0".repeat(64)),
 		{ ...design(), title: "" },
 		{ ...design(), ratio: "9:16" },
 		{ ...design(), ratio: "1.91:1" },
+		{ ...design(), images: [{ ...design().images[0], ratio: "1.91:1" }] },
+		{ ...design(), images: [] },
+		{ ...design(), images: Array(21).fill(design().images[0]) },
 	])
 		assert.equal((await call("designs", bad)).status, 400);
 });
