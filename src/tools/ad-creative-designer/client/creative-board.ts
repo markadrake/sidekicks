@@ -17,6 +17,8 @@ const roomAround = { width: 64, height: 144 };
 
 const copyIcon =
 	"M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15";
+const duplicateIcon =
+	"M15 12v6M12 15h6M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2";
 const downloadIcon = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
 
 class Creative {
@@ -27,6 +29,7 @@ class Creative {
 	readonly #earlier: HTMLButtonElement;
 	readonly #later: HTMLButtonElement;
 	readonly #remove: HTMLButtonElement;
+	readonly #duplicate: HTMLButtonElement;
 	#painted = "";
 
 	constructor(send: (name: string, detail: object) => void) {
@@ -43,6 +46,10 @@ class Creative {
 		this.#remove = button("✕", "Remove creative", () =>
 			send("remove", { index: position() }),
 		);
+		this.#duplicate = button("", "Duplicate this creative", () =>
+			send("duplicate", { index: position() }),
+		);
+		this.#duplicate.append(icon(duplicateIcon));
 		this.#name.autocomplete = "off";
 		this.#name.title = "Rename this creative";
 		this.#name.addEventListener("input", () => {
@@ -75,7 +82,14 @@ class Creative {
 		const share = document.createElement("span");
 		share.append(copy, download, choices);
 		const menu = document.createElement("menu");
-		menu.append(this.#name, share, this.#earlier, this.#later, this.#remove);
+		menu.append(
+			this.#name,
+			share,
+			this.#duplicate,
+			this.#earlier,
+			this.#later,
+			this.#remove,
+		);
 		this.item.append(menu, this.canvas);
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {
@@ -126,6 +140,7 @@ class Creative {
 		this.#earlier.disabled = index === 0;
 		this.#later.disabled = index === images.length - 1;
 		this.#remove.disabled = images.length === 1;
+		this.#duplicate.disabled = images.length >= board.limit;
 
 		const height = board.heightOf(image);
 		const scale = Math.max(

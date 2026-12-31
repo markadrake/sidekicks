@@ -400,6 +400,13 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#design.images.splice(index, 0, blankImage());
 			this.#goTo(index);
 		});
+		this.#listen<{ index: number }>(this.#board, "duplicate", ({ index }) => {
+			const { images } = this.#design;
+			const copy = structuredClone(images[index]!);
+			for (const layer of copy.layers) layer.id = crypto.randomUUID();
+			images.splice(index + 1, 0, copy);
+			this.#goTo(index + 1);
+		});
 		this.#listen<{ from: number; to: number }>(
 			this.#board,
 			"move",
