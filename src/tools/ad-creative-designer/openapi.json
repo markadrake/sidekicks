@@ -295,6 +295,70 @@
 				}
 			}
 		},
+		"/api/ad-creative-designer/type-styles": {
+			"get": {
+				"operationId": "getTypeStyles",
+				"summary": "Get the saved type styles",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeStyles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "saveTypeStyles",
+				"summary": "Replace the saved type styles",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TypeStyles"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeStyles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/ad-creative-designer/fonts": {
 			"get": {
 				"operationId": "listFonts",
@@ -326,7 +390,7 @@
 		"/api/ad-creative-designer/fonts/get": {
 			"post": {
 				"operationId": "getFont",
-				"summary": "Get the files of a font that was added to the computer. A font that comes with macOS has none.",
+				"summary": "Get the files of a font that was added to the computer, plus San Francisco and New York. Other fonts that come with macOS have none.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -497,6 +561,10 @@
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
 					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
@@ -595,6 +663,10 @@
 					"lockCenterX": {
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
 					},
 					"lockCenterY": {
 						"type": "boolean",
@@ -715,6 +787,10 @@
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
 					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
@@ -764,7 +840,7 @@
 					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box.",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point.",
 						"items": {
 							"oneOf": [
 								{
@@ -778,6 +854,9 @@
 								},
 								{
 									"$ref": "#/components/schemas/GradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/LineLayer"
 								}
 							]
 						}
@@ -1092,6 +1171,73 @@
 				},
 				"description": "Runs outward from its center; by default to the edge of the ellipse"
 			},
+			"TypeStyles": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["styles"],
+				"properties": {
+					"styles": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					}
+				}
+			},
+			"TypeStyle": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A named look for text, shared by every design. It does not include the words, the box, or a fade.",
+				"required": [
+					"name",
+					"font",
+					"weight",
+					"size",
+					"lineHeight",
+					"color",
+					"align"
+				],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Such as Headline",
+						"minLength": 1
+					},
+					"font": {
+						"type": "string",
+						"description": "Name of a font installed on the computer",
+						"minLength": 1
+					},
+					"weight": {
+						"type": "integer",
+						"minimum": 100,
+						"maximum": 900
+					},
+					"size": {
+						"type": "number",
+						"description": "Font size in canvas units",
+						"minimum": 1
+					},
+					"lineHeight": {
+						"type": "number",
+						"description": "Multiple of the font size",
+						"minimum": 0.1
+					},
+					"letterSpacing": {
+						"type": "number",
+						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter."
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color, such as #0b6e4f",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"align": {
+						"type": "string",
+						"enum": ["left", "center", "right"]
+					}
+				}
+			},
 			"Palette": {
 				"type": "object",
 				"additionalProperties": false,
@@ -1256,6 +1402,138 @@
 					"lockCenterX": {
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"LineLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "One brush stroke. Drag either end to place it and the middle point to curve it. x and y are the top left of the box that holds the stroke; the three points are distances from that corner. Shuffle picks a new seed and draws the stroke again.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"height",
+					"ax",
+					"ay",
+					"bx",
+					"by",
+					"cx",
+					"cy",
+					"thickness",
+					"roughness",
+					"brush",
+					"seed",
+					"fill"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["line"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge of the stroke's box, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge of the stroke's box, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the stroke's box in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the stroke's box in canvas units",
+						"minimum": 1
+					},
+					"ax": {
+						"type": "number",
+						"description": "Start point, in canvas units to the right of x"
+					},
+					"ay": {
+						"type": "number",
+						"description": "Start point, in canvas units below y"
+					},
+					"bx": {
+						"type": "number",
+						"description": "End point, in canvas units to the right of x"
+					},
+					"by": {
+						"type": "number",
+						"description": "End point, in canvas units below y"
+					},
+					"cx": {
+						"type": "number",
+						"description": "Point on the middle of the curve, in canvas units to the right of x. The same spot as the start and end midpoint is a straight line."
+					},
+					"cy": {
+						"type": "number",
+						"description": "Point on the middle of the curve, in canvas units below y"
+					},
+					"thickness": {
+						"type": "number",
+						"description": "Stroke thickness in canvas units",
+						"minimum": 1
+					},
+					"roughness": {
+						"type": "number",
+						"description": "0 is a clean edge. 1 is messy.",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"brush": {
+						"type": "string",
+						"enum": ["flat", "marker", "brush", "ink", "chalk"]
+					},
+					"seed": {
+						"type": "integer",
+						"description": "Picks which version of the stroke to draw. A new number draws a different stroke with the same settings.",
+						"minimum": 1
+					},
+					"fill": {
+						"description": "Solid color, or a gradient along the stroke's box",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/SolidColor"
+							},
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
 					},
 					"lockCenterY": {
 						"type": "boolean",

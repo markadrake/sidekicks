@@ -5,6 +5,7 @@ import { getFont, listFonts } from "./fonts.ts";
 import { generate, placeholdersOf } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
 import { getPalette, savePalette } from "./palette.ts";
+import { getTypeStyles, saveTypeStyles } from "./type-styles.ts";
 
 type Schemas = components["schemas"];
 type Content = Pick<Schemas["Design"], "platform" | "ratio" | "images">;
@@ -162,6 +163,8 @@ export const handlers: HandlersFor<operations> = {
 
 	getPalette,
 	savePalette,
+	getTypeStyles,
+	saveTypeStyles,
 	listFonts,
 	getFont,
 	generateImages: (request) =>

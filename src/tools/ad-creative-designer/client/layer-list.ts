@@ -2,19 +2,25 @@ import type { Layer } from "./api.js";
 import { button, find, icon, shadow } from "./element.js";
 
 const gripIcon = "M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01";
+const eyeIcon =
+	"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0";
+const eyeOffIcon =
+	"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20";
 
 function nameOf(layer: Layer): string {
 	switch (layer.kind) {
 		case "text":
 			return layer.text.trim() || "Empty text";
 		case "image":
-			return "Image";
+			return layer.placeholder?.trim() || "Image";
 		case "rive":
 			return "Rive";
 		case "gradient":
 			return layer.gradient.kind === "linear"
 				? "Linear gradient"
 				: "Radial gradient";
+		case "line":
+			return "Line";
 	}
 }
 
@@ -50,8 +56,14 @@ export class LayerList extends HTMLElement {
 		select.append(grip, text);
 
 		const item = document.createElement("li");
+		if (layer.hidden) item.dataset.hidden = "";
+		const toggle = button("", `${layer.hidden ? "Show" : "Hide"} ${name}`, () =>
+			send("toggle-hidden", { id }),
+		);
+		toggle.append(icon(layer.hidden ? eyeOffIcon : eyeIcon));
 		item.append(
 			select,
+			toggle,
 			button("✕", `Remove ${name}`, () => send("remove", { id })),
 		);
 		this.#sortable(item, grip, (by) => send("move", { id, by }));

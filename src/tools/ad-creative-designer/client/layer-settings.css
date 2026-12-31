@@ -63,6 +63,10 @@ input,
 select,
 textarea {
 	inline-size: 100%;
+
+	&[data-mixed="true"] {
+		border-style: dashed;
+	}
 }
 
 textarea {
@@ -71,13 +75,18 @@ textarea {
 }
 
 h2,
+section,
 div,
 gradient-editor,
 focal-point,
 text-colors,
-label:has(textarea, input:not([type])) {
+label:has(textarea, input:not([type]), button) {
 	grid-column: 1 / -1;
 	min-inline-size: 0;
+}
+
+label button {
+	text-align: start;
 }
 
 form fieldset {
@@ -125,6 +134,53 @@ form fieldset {
 
 		&:has(:checked) {
 			color: var(--colour-on-accent);
+		}
+	}
+}
+
+section {
+	display: grid;
+	gap: 0.25rem;
+
+	& h3,
+	& p {
+		margin: 0;
+		font-size: 0.85rem;
+		font-weight: normal;
+	}
+
+	& ul {
+		display: grid;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	& li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.25rem;
+	}
+
+	& li button:first-child {
+		display: flex;
+		gap: var(--space-s);
+		align-items: center;
+		text-align: start;
+
+		& span:first-child {
+			flex: none;
+			inline-size: 1.4rem;
+			block-size: 1.4rem;
+			border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+			border-radius: 0.2rem;
+		}
+
+		& span:last-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 	}
 }

@@ -31,7 +31,7 @@ export async function recordVideo(
 ): Promise<{ blob: Blob; width: number; height: number; seconds: number }> {
 	const size = evenSize(canvasWidth, layoutHeight);
 	const rives = image.layers.filter(
-		(layer): layer is RiveLayer => layer.kind === "rive",
+		(layer): layer is RiveLayer => layer.kind === "rive" && !layer.hidden,
 	);
 	const canvases = new Map<string, HTMLCanvasElement>();
 	const timing = new Map<string, RivePlay>();
@@ -97,6 +97,7 @@ export async function recordVideo(
 			background = false;
 		};
 		for (const layer of image.layers) {
+			if (layer.hidden) continue;
 			if (layer.kind === "rive") {
 				await flush();
 				slices.push({ kind: "rive", layer });

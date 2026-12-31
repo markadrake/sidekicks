@@ -5,8 +5,11 @@ export type TextLayer = Schemas["TextLayer"];
 export type ImageLayer = Schemas["ImageLayer"];
 export type GradientLayer = Schemas["GradientLayer"];
 export type RiveLayer = Schemas["RiveLayer"];
-export type Layer = TextLayer | ImageLayer | GradientLayer | RiveLayer;
+export type LineLayer = Schemas["LineLayer"];
+export type Layer =
+	TextLayer | ImageLayer | GradientLayer | RiveLayer | LineLayer;
 export type PaletteColor = Schemas["PaletteColor"];
+export type TypeStyle = Schemas["TypeStyle"];
 export type GradientStop = Schemas["GradientStop"];
 export type Gradient = Schemas["LinearGradient"] | Schemas["RadialGradient"];
 export type DesignImage = Schemas["Image"];
@@ -34,6 +37,9 @@ export const api = {
 	getPalette: () => call<Schemas["Palette"]>("palette"),
 	savePalette: (colors: PaletteColor[]) =>
 		call<Schemas["Palette"]>("palette", { colors }),
+	getTypeStyles: () => call<Schemas["TypeStyles"]>("type-styles"),
+	saveTypeStyles: (styles: TypeStyle[]) =>
+		call<Schemas["TypeStyles"]>("type-styles", { styles }),
 	listFonts: () => call<Schemas["FontNames"]>("fonts"),
 	getFont: (name: string) => call<FontFiles>("fonts/get", { name }),
 	uploadImage: (file: ImageFile) => call<{ id: string }>("images", file),

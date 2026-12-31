@@ -1,19 +1,51 @@
 import { api, type DesignImage } from "./api.js";
-import { fontsOf, toFontCss } from "./font-css.js";
+import { fontsOf, rememberFont, toFontCss } from "./font-css.js";
 
-async function load(name: string): Promise<boolean> {
-	const css = toFontCss(name, await api.getFont(name));
+const ready = new Set<string>();
+const pending = new Map<string, Promise<boolean>>();
+
+async function register(name: string): Promise<boolean> {
+	const files = await api.getFont(name);
+	const css = toFontCss(name, files);
 	if (!css) return false;
-	const style = document.createElement("style");
-	style.textContent = css;
-	document.head.append(style);
-	await Promise.all([...document.fonts].map((font) => font.load()));
+	rememberFont(name, css);
+	await Promise.all(
+		files.files.map(async (file) => {
+			const face = new FontFace(
+				name,
+				`url(data:font/sfnt;base64,${file.data})`,
+				{
+					style: file.style ?? "normal",
+					weight: `${file.minWeight} ${file.maxWeight}`,
+				},
+			);
+			await face.load();
+			document.fonts.add(face);
+		}),
+	);
 	return true;
+}
+
+function loadOne(name: string): Promise<boolean> {
+	const key = name.toLowerCase();
+	const found = pending.get(key);
+	if (found) return found;
+	const task = register(name).then(
+		(loaded) => {
+			ready.add(key);
+			return loaded;
+		},
+		(cause: unknown) => {
+			pending.delete(key);
+			throw cause;
+		},
+	);
+	pending.set(key, task);
+	return task;
 }
 
 export class InstalledFonts {
 	#names = new Map<string, string>();
-	#requested = new Set<string>();
 
 	async list(): Promise<string[]> {
 		const { names } = await api.listFonts();
@@ -21,22 +53,21 @@ export class InstalledFonts {
 		return names;
 	}
 
+	ensure(name: string): Promise<boolean> {
+		return loadOne(this.#names.get(name.toLowerCase()) ?? name);
+	}
+
 	async load(images: DesignImage[]): Promise<boolean> {
-		const names = fontsOf(images).flatMap(
-			(name) => this.#names.get(name.toLowerCase()) ?? [],
-		);
-		const missing = [...new Set(names)].filter(
-			(name) => !this.#requested.has(name),
-		);
-		for (const name of missing) this.#requested.add(name);
-		const added = await Promise.all(
-			missing.map((name) =>
-				load(name).catch((cause) => {
-					this.#requested.delete(name);
-					throw cause;
-				}),
+		const names = [
+			...new Set(
+				fontsOf(images).flatMap(
+					(name) => this.#names.get(name.toLowerCase()) ?? [],
+				),
 			),
-		);
+		];
+		const missing = names.filter((name) => !ready.has(name.toLowerCase()));
+		if (!missing.length) return false;
+		const added = await Promise.all(missing.map((name) => loadOne(name)));
 		return added.some(Boolean);
 	}
 }

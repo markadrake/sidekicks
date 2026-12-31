@@ -1,4 +1,5 @@
 import type { Addable, AddMenu } from "./add-menu.js";
+import { newSeed, placeLine } from "./line-stroke.js";
 import "./add-menu.js";
 import {
 	api,
@@ -7,9 +8,11 @@ import {
 	type Gradient,
 	type ImageFile,
 	type Layer,
+	type LineLayer,
 	type PaletteColor,
 	type RiveLayer,
 	type TextLayer,
+	type TypeStyle,
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
@@ -238,6 +241,7 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		const adders: Record<Addable, () => void> = {
 			text: () => this.#addText(),
+			line: () => this.#addLine(),
 			image: () => this.#file.click(),
 			rive: () => this.#riveFile.click(),
 			linear: () =>
@@ -308,6 +312,7 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#settings.markWords(start, end, box),
 		);
 		this.#settings.sourceOf = ({ imageId }) => this.#sources.get(imageId) ?? "";
+		this.#settings.loadFont = (name) => this.#fonts.ensure(name);
 		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
 		this.#settings.playingOf = (layer) => this.#board.isRivePlaying(layer.id);
 		this.#settings.spanOf = (layer) =>
@@ -370,6 +375,13 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#show();
 			},
 		);
+		this.#listen<{ id: string }>(this.#layers, "toggle-hidden", ({ id }) => {
+			const layer = this.#image.layers.find((item) => item.id === id);
+			if (!layer) return;
+			if (layer.hidden) delete layer.hidden;
+			else layer.hidden = true;
+			this.#show();
+		});
 		this.#listen<{ id: string }>(this.#layers, "remove", ({ id }) =>
 			this.#remove(new Set([id])),
 		);
@@ -419,6 +431,11 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#showPalette((await api.savePalette(colors)).colors),
 			),
 		);
+		this.#listen<TypeStyle[]>(this.#settings, "type-styles", (styles) =>
+			this.#attempt(async () =>
+				this.#settings.showStyles((await api.saveTypeStyles(styles)).styles),
+			),
+		);
 		this.#listen<string>(this.#palette, "pick", (color) => this.#pick(color));
 		window.addEventListener("paste", (event) => this.#paste(event));
 		window.addEventListener("keydown", (event) => this.#press(event));
@@ -433,6 +450,9 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#attempt(() => this.#listFonts());
 		this.#attempt(async () =>
 			this.#showPalette((await api.getPalette()).colors),
+		);
+		this.#attempt(async () =>
+			this.#settings.showStyles((await api.getTypeStyles()).styles),
 		);
 	}
 
@@ -620,7 +640,11 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		for (const layer of chosen) {
 			if (layer.kind === "text") layer.color = color;
-			else activeStop(layer.gradient).color = color;
+			else if (layer.kind === "line") {
+				if (layer.fill.kind === "solid") layer.fill.color = color;
+				else activeStop(layer.fill).color = color;
+			} else if (layer.kind === "gradient")
+				activeStop(layer.gradient).color = color;
 		}
 		if (!chosen.length) this.#image.background.color = color;
 		this.#show();
@@ -845,6 +869,36 @@ class AdCreativeDesigner extends HTMLElement {
 			height: canvasWidth / 2,
 			gradient,
 		});
+	}
+
+	#addLine(): void {
+		const y = this.#heightOf(this.#image) * 0.45;
+		const layer: LineLayer = {
+			kind: "line",
+			id: crypto.randomUUID(),
+			x: 0,
+			y: 0,
+			width: 1,
+			height: 1,
+			ax: 0,
+			ay: 0,
+			bx: 0,
+			by: 0,
+			cx: 0,
+			cy: 0,
+			thickness: 56,
+			roughness: 0.4,
+			brush: "marker",
+			seed: newSeed(),
+			fill: { kind: "solid", color: "#1d2b36" },
+		};
+		placeLine(
+			layer,
+			{ x: 120, y },
+			{ x: canvasWidth - 120, y },
+			{ x: canvasWidth / 2, y: y - 36 },
+		);
+		this.#add(layer);
 	}
 
 	#addText(): void {

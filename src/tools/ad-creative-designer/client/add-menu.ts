@@ -3,6 +3,11 @@ import { button, find, icon, shadow } from "./element.js";
 const choices = [
 	{ name: "text", label: "Text", path: "M5 7V4h14v3M12 4v16M9 20h6" },
 	{
+		name: "line",
+		label: "Line",
+		path: "M4 15c2.5-6 5-6 8 0s5.5 6 8 0",
+	},
+	{
 		name: "image",
 		label: "Image",
 		path: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",

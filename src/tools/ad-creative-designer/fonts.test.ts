@@ -18,6 +18,33 @@ test("fonts of macOS and unknown fonts have no files", { skip }, async () => {
 		assert.deepEqual(await getFont({ name }), { files: [] });
 });
 
+test("san francisco and new york are listed and served", { skip }, async () => {
+	const { names } = await listFonts();
+	for (const name of [
+		"SF Pro",
+		"SF Mono",
+		"SF Pro Rounded",
+		"SF Compact",
+		"SF Compact Rounded",
+		"New York",
+	])
+		assert.ok(names.includes(name), name);
+	const pro = await getFont({ name: "SF Pro" });
+	assert.ok(
+		pro.files.some(
+			(file) =>
+				file.style === undefined &&
+				file.minWeight <= 400 &&
+				file.maxWeight >= 700,
+		),
+	);
+	assert.ok(pro.files.some((file) => file.style === "italic"));
+	const york = await getFont({ name: "New York" });
+	assert.ok(york.files.some((file) => file.style === "italic"));
+	assert.ok(york.files.every((file) => file.minWeight >= 400));
+	assert.ok(pro.files.every((file) => file.data.length > 1000));
+});
+
 test("a font's files become font faces", () => {
 	const css = toFontCss("Some Font", {
 		files: [{ minWeight: 400, maxWeight: 700, data: "AAEA" }],

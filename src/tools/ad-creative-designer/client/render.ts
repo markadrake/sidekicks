@@ -1,5 +1,13 @@
-import type { DesignImage, Layer, RiveLayer, TextLayer } from "./api.js";
-import { hex, toCss } from "./gradient-line.js";
+import { loadedCss } from "./font-css.js";
+import type {
+	DesignImage,
+	Layer,
+	LineLayer,
+	RiveLayer,
+	TextLayer,
+} from "./api.js";
+import { hex, lineOf, toCss } from "./gradient-line.js";
+import { strokeOf } from "./line-stroke.js";
 import type { Size } from "./platforms.js";
 import { drawRiveFrame, riveBytes } from "./rive-draw.js";
 import { splitText, type TextPiece } from "./text-parts.js";
@@ -9,7 +17,7 @@ export const canvasHeight = ({ width, height }: Size) =>
 	(canvasWidth * height) / width;
 
 export const rotationOf = (layer: Layer) =>
-	layer.kind === "gradient" ? 0 : layer.rotation;
+	layer.kind === "gradient" || layer.kind === "line" ? 0 : layer.rotation;
 
 export type Sources = Map<string, string>;
 
@@ -17,7 +25,13 @@ function createLayer({ id, kind }: Layer, still?: string): HTMLElement {
 	const element = document.createElement(
 		still
 			? "img"
-			: { text: "p", image: "img", gradient: "div", rive: "canvas" }[kind],
+			: {
+					text: "p",
+					image: "img",
+					gradient: "div",
+					rive: "canvas",
+					line: "div",
+				}[kind],
 	);
 	element.dataset.layer = id;
 	element.dataset.kind = still ? "still" : kind;
@@ -449,6 +463,7 @@ function paintLayer(
 			: "0";
 	Object.assign(element.style, {
 		position: "absolute",
+		visibility: layer.hidden ? "hidden" : "",
 		left: layer.lockCenterX ? "50%" : `${layer.x}px`,
 		top: layer.lockCenterY ? "50%" : `${layer.y}px`,
 		translate: `${layer.lockCenterX ? "-50%" : "0"} ${shiftY}`,
@@ -493,7 +508,77 @@ function paintLayer(
 			element.style.height = `${layer.height}px`;
 			element.style.backgroundImage = toCss(layer.gradient, layer);
 			if (layer.gradient.kind === "radial") element.style.borderRadius = "50%";
+			break;
+		case "line":
+			element.style.height = `${layer.height}px`;
+			element.style.overflow = "visible";
+			element.style.pointerEvents = "none";
+			element.replaceChildren(strokeSvg(layer));
 	}
+}
+
+const svgNs = "http://www.w3.org/2000/svg";
+
+function strokeSvg(layer: LineLayer): SVGSVGElement {
+	const svg = document.createElementNS(svgNs, "svg");
+	svg.setAttribute("width", String(layer.width));
+	svg.setAttribute("height", String(layer.height));
+	svg.style.display = "block";
+	svg.style.overflow = "visible";
+	svg.style.pointerEvents = "none";
+	svg.style.stroke = "none";
+	const paint = strokePaint(svg, layer);
+	for (const path of strokeOf(layer)) {
+		const drawn = document.createElementNS(svgNs, "path");
+		drawn.setAttribute("d", path.d);
+		drawn.setAttribute("fill", paint);
+		if (path.opacity !== 1) drawn.setAttribute("opacity", String(path.opacity));
+		drawn.style.pointerEvents = "auto";
+		svg.append(drawn);
+	}
+	return svg;
+}
+
+function strokePaint(svg: SVGSVGElement, layer: LineLayer): string {
+	const { fill } = layer;
+	if (fill.kind === "solid") return fill.color;
+	const id = `line-${layer.id}`;
+	const box = { width: layer.width, height: layer.height };
+	const gradient =
+		fill.kind === "linear"
+			? document.createElementNS(svgNs, "linearGradient")
+			: document.createElementNS(svgNs, "radialGradient");
+	gradient.id = id;
+	gradient.setAttribute("gradientUnits", "userSpaceOnUse");
+	if (fill.kind === "linear") {
+		const { start, end } = lineOf(fill, box);
+		gradient.setAttribute("x1", String(start.x));
+		gradient.setAttribute("y1", String(start.y));
+		gradient.setAttribute("x2", String(end.x));
+		gradient.setAttribute("y2", String(end.y));
+	} else {
+		const { centerX = 50, centerY = 50, reach = 100 } = fill;
+		const cx = (box.width * centerX) / 100;
+		const cy = (box.height * centerY) / 100;
+		const rx = (box.width * reach) / 200;
+		const ry = (box.height * reach) / 200;
+		gradient.setAttribute("cx", String(cx));
+		gradient.setAttribute("cy", String(cy));
+		gradient.setAttribute("r", "1");
+		gradient.setAttribute(
+			"gradientTransform",
+			`translate(${cx} ${cy}) scale(${rx} ${ry}) translate(${-cx} ${-cy})`,
+		);
+	}
+	for (const stop of [...fill.stops].sort((a, b) => a.position - b.position)) {
+		const node = document.createElementNS(svgNs, "stop");
+		node.setAttribute("offset", String(stop.position / 100));
+		node.setAttribute("stop-color", stop.color);
+		node.setAttribute("stop-opacity", String(stop.opacity));
+		gradient.append(node);
+	}
+	svg.append(gradient);
+	return `url(#${id})`;
 }
 
 function paintFrame(
@@ -587,8 +672,13 @@ async function rasterize(
 	width: number,
 	height: number,
 	layoutHeight: number,
+	fontCss: string,
 ): Promise<HTMLCanvasElement> {
-	const markup = new XMLSerializer().serializeToString(frame);
+	const fonts = document.createElement("style");
+	fonts.textContent = fontCss;
+	const serializer = new XMLSerializer();
+	const markup =
+		serializer.serializeToString(fonts) + serializer.serializeToString(frame);
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${canvasWidth} ${layoutHeight}"><foreignObject width="${canvasWidth}" height="${layoutHeight}">${markup}</foreignObject></svg>`;
 	const picture = new Image();
 	picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -626,6 +716,7 @@ export async function drawStill(
 		size.width,
 		size.height,
 		layoutHeight,
+		loadedCss({ ...image, layers }),
 	);
 	host.remove();
 	return canvas;
@@ -659,6 +750,7 @@ export async function drawImage(
 		size.width,
 		size.height,
 		height,
+		loadedCss(image),
 	);
 	host.remove();
 	return canvas;

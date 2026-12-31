@@ -31,7 +31,8 @@ aside {
 		outline: calc(2px / var(--scale)) solid #1a8cff;
 	}
 
-	& [data-side] {
+	& [data-side],
+	& [data-point] {
 		z-index: 2;
 		position: absolute;
 		inline-size: calc(14px / var(--scale));
@@ -42,6 +43,11 @@ aside {
 		border-radius: 50%;
 		pointer-events: auto;
 		cursor: grab;
+	}
+
+	& [data-point="c"] {
+		background: #1a8cff;
+		border-color: #ffffff;
 	}
 
 	& [data-line] {

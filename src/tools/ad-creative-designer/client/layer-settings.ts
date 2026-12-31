@@ -1,13 +1,18 @@
-import {
-	type GradientLayer,
-	type ImageLayer,
-	type Layer,
-	type RiveLayer,
-	type TextLayer,
+import type {
+	GradientLayer,
+	ImageLayer,
+	Layer,
+	LineLayer,
+	RiveLayer,
+	TextLayer,
+	TypeStyle,
 } from "./api.js";
 import { button, find, icon, shadow } from "./element.js";
+import { newSeed, placeLine, pointsOf, withFill } from "./line-stroke.js";
 import type { FocalPoint } from "./focal-point.js";
 import "./focal-point.js";
+import type { FontBrowser } from "./font-browser.js";
+import "./font-browser.js";
 import type { GradientEditor } from "./gradient-editor.js";
 import "./gradient-editor.js";
 import type { WordBox } from "./render.js";
@@ -33,6 +38,7 @@ const headings: Record<Layer["kind"], string> = {
 	image: "Image",
 	rive: "Rive",
 	gradient: "Gradient",
+	line: "Line",
 };
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -44,7 +50,7 @@ type Attributes = {
 	required?: boolean;
 };
 
-function labelled(text: string, control: Control): HTMLLabelElement {
+function labelled(text: string, control: HTMLElement): HTMLLabelElement {
 	const label = document.createElement("label");
 	label.append(text, control);
 	return label;
@@ -69,10 +75,12 @@ export class LayerSettings extends HTMLElement {
 			<fieldset><legend>Align to edge</legend></fieldset>
 		</nav>
 		<form></form>
-		<datalist id="fonts"></datalist>`,
+		<font-browser></font-browser>`,
 	);
+	#browser = find<FontBrowser>(this.#root, "font-browser");
 	heightOf: (layer: Layer) => number = () => 0;
 	sourceOf: (layer: ImageLayer) => string = () => "";
+	loadFont: (name: string) => Promise<boolean> = async () => false;
 	playingOf: (layer: RiveLayer) => boolean = () => false;
 	spanOf: (layer: RiveLayer) => { fps: number; frames: number } = () => ({
 		fps: 0,
@@ -86,6 +94,10 @@ export class LayerSettings extends HTMLElement {
 	#text: HTMLTextAreaElement | undefined;
 	#colors: TextColors | undefined;
 	#shown: Layer | undefined;
+	#sharedText = false;
+	#styles: TypeStyle[] = [];
+	#styleList: HTMLUListElement | undefined;
+	#styleEmpty: HTMLParagraphElement | undefined;
 
 	constructor() {
 		super();
@@ -109,6 +121,21 @@ export class LayerSettings extends HTMLElement {
 			"submit",
 			(event) => event.preventDefault(),
 		);
+		this.#browser.load = (name) => this.loadFont(name);
+		this.#browser.addEventListener("pick", (event) => {
+			const font = (event as CustomEvent<string>).detail;
+			if (this.#sharedText) {
+				this.#each((layer) => {
+					layer.font = font;
+				});
+				this.#edited();
+				return;
+			}
+			const layer = this.#shown;
+			if (layer?.kind !== "text") return;
+			layer.font = font;
+			this.#edited();
+		});
 	}
 
 	show(selected: Layer[]): void {
@@ -117,14 +144,259 @@ export class LayerSettings extends HTMLElement {
 		find(this.#root, "nav").hidden = !this.#selected.length;
 		this.#showLocks();
 		const form = find<HTMLFormElement>(this.#root, "form");
-		form.hidden = selected.length !== 1;
+		const texts = this.#texts();
+		const sharedText = texts.length > 1 && texts.length === selected.length;
 		const [layer] = selected;
-		if (!layer || form.hidden) {
+		form.hidden = !sharedText && selected.length !== 1;
+		if (form.hidden || (layer?.kind !== "text" && !sharedText))
+			this.#browser.close();
+		if (form.hidden) {
 			this.#shown = undefined;
+			this.#sharedText = false;
 			return;
 		}
-		if (this.#shown !== layer) this.#build(form, layer);
+		if (sharedText) {
+			if (!this.#sharedText) this.#buildSharedText(form);
+			this.#shown = undefined;
+			this.#sharedText = true;
+			this.#refresh();
+			return;
+		}
+		this.#sharedText = false;
+		if (this.#shown !== layer) this.#build(form, layer!);
 		this.#refresh();
+	}
+
+	#texts(): TextLayer[] {
+		return this.#selected.filter((layer) => layer.kind === "text");
+	}
+
+	#same<T>(read: (layer: TextLayer) => T): T | undefined {
+		const layers = this.#texts();
+		if (!layers.length) return undefined;
+		const first = read(layers[0]);
+		return layers.every((layer) => Object.is(read(layer), first))
+			? first
+			: undefined;
+	}
+
+	#each(apply: (layer: TextLayer) => void): void {
+		for (const layer of this.#texts()) apply(layer);
+	}
+
+	#buildSharedText(form: HTMLFormElement): void {
+		this.#syncs = [];
+		this.#text = undefined;
+		this.#colors = undefined;
+		this.#clockTime = undefined;
+		const heading = document.createElement("h2");
+		heading.textContent = "Text";
+		const placement = [
+			this.#position(
+				"X",
+				() => this.#texts().every((layer) => layer.lockCenterX),
+				() => this.#same((layer) => layer.x) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						layer.x = value;
+					}),
+				undefined,
+				() => this.#same((layer) => layer.x) === undefined,
+			),
+			this.#position(
+				"Y",
+				() => this.#texts().every((layer) => layer.lockCenterY),
+				() => this.#same((layer) => layer.y) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						layer.y = value;
+					}),
+				undefined,
+				() => this.#same((layer) => layer.y) === undefined,
+			),
+			this.#position(
+				"Width",
+				() => false,
+				() => this.#same((layer) => layer.width) ?? 1,
+				(value) =>
+					this.#each((layer) => {
+						layer.width = value;
+					}),
+				1,
+				() => this.#same((layer) => layer.width) === undefined,
+			),
+			this.#number(
+				"Rotation",
+				{},
+				() => this.#same((layer) => layer.rotation) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						layer.rotation = value;
+					}),
+				() => this.#same((layer) => layer.rotation) === undefined,
+			),
+		];
+		const turnOn = (pressed: boolean) => !pressed;
+		form.replaceChildren(
+			heading,
+			this.#fontShared(),
+			this.#select(
+				"Weight",
+				[
+					["300", "Light"],
+					["400", "Regular"],
+					["500", "Medium"],
+					["600", "Semibold"],
+					["700", "Bold"],
+					["900", "Black"],
+				],
+				() => String(this.#same((layer) => layer.weight) ?? ""),
+				(value) =>
+					this.#each((layer) => {
+						layer.weight = Number(value);
+					}),
+				() => this.#same((layer) => layer.weight) === undefined,
+			),
+			this.#number(
+				"Size",
+				{ min: 1 },
+				() => this.#same((layer) => layer.size) ?? 1,
+				(value) =>
+					this.#each((layer) => {
+						layer.size = value;
+					}),
+				() => this.#same((layer) => layer.size) === undefined,
+			),
+			this.#number(
+				"Line height",
+				{ min: 0.1 },
+				() => this.#same((layer) => layer.lineHeight) ?? 1,
+				(value) =>
+					this.#each((layer) => {
+						layer.lineHeight = value;
+					}),
+				() => this.#same((layer) => layer.lineHeight) === undefined,
+			),
+			this.#kerning(
+				() => this.#same((layer) => layer.letterSpacing ?? 0) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						if (value) layer.letterSpacing = value;
+						else delete layer.letterSpacing;
+					}),
+				() => this.#same((layer) => layer.letterSpacing ?? 0) === undefined,
+			),
+			this.#color(
+				"Color",
+				() => this.#texts()[0]?.color ?? "#000000",
+				(value) =>
+					this.#each((layer) => {
+						layer.color = value;
+					}),
+				() => this.#same((layer) => layer.color) === undefined,
+			),
+			this.#textAlign(
+				() => this.#same((layer) => layer.align),
+				(value) =>
+					this.#each((layer) => {
+						layer.align = value;
+					}),
+			),
+			this.#typeStyles(),
+			group(...placement),
+			this.#toggle(
+				"Grow upward",
+				() => this.#texts().every((layer) => layer.growUp),
+				() => {
+					const enable = turnOn(this.#texts().every((layer) => layer.growUp));
+					for (const layer of this.#texts()) {
+						if (Boolean(layer.growUp) === enable) continue;
+						this.dispatchEvent(new CustomEvent("grow-up", { detail: layer }));
+					}
+				},
+			),
+			this.#toggle(
+				"Fade behind text",
+				() => this.#texts().every((layer) => layer.fade),
+				() => {
+					const enable = !this.#texts().every((layer) => layer.fade);
+					this.#each((layer) => {
+						if (enable) {
+							if (!layer.fade) layer.fade = { color: "#000000", extra: 60 };
+						} else delete layer.fade;
+					});
+					this.#edited();
+				},
+			),
+			this.#fadeFieldsShared(),
+		);
+	}
+
+	#fontShared(): HTMLElement {
+		const opener = document.createElement("button");
+		opener.type = "button";
+		const show = () => {
+			const font = this.#same((layer) => layer.font);
+			opener.textContent = font ?? "Mixed";
+			opener.ariaLabel = font
+				? `Choose a font. Current font: ${font}`
+				: "Choose a font. Selected layers use different fonts";
+		};
+		show();
+		opener.addEventListener("click", () => {
+			const layers = this.#texts();
+			const layer = layers[0];
+			if (!layer) return;
+			this.dispatchEvent(new CustomEvent("choose-font"));
+			this.#browser.open(
+				layer.text,
+				this.#same((item) => item.font) ?? layer.font,
+				this.#same((item) => item.weight) ?? layer.weight,
+			);
+		});
+		this.#syncs.push(() => {
+			show();
+			const layer = this.#texts()[0];
+			if (!layer) return;
+			this.#browser.follow(
+				layer.text,
+				this.#same((item) => item.font) ?? layer.font,
+				this.#same((item) => item.weight) ?? layer.weight,
+			);
+		});
+		return labelled("Font", opener);
+	}
+
+	#fadeFieldsShared(): HTMLElement {
+		const fading = () => this.#texts().filter((layer) => layer.fade);
+		const fields = group(
+			this.#color(
+				"Fade color",
+				() => fading()[0]?.fade?.color ?? "#000000",
+				(value) => {
+					for (const layer of fading()) layer.fade!.color = value;
+				},
+				() => new Set(fading().map((layer) => layer.fade!.color)).size > 1,
+			),
+			this.#number(
+				"Extra height",
+				{ min: 0 },
+				() => {
+					const extras = fading().map((layer) => layer.fade!.extra);
+					return extras.length && extras.every((extra) => extra === extras[0])
+						? extras[0]
+						: 0;
+				},
+				(value) => {
+					for (const layer of fading()) layer.fade!.extra = value;
+				},
+				() => new Set(fading().map((layer) => layer.fade!.extra)).size > 1,
+			),
+		);
+		this.#syncs.push(() => {
+			fields.hidden = fading().length === 0;
+		});
+		return fields;
 	}
 
 	#isLocked(lock: Lock): boolean {
@@ -226,33 +498,37 @@ export class LayerSettings extends HTMLElement {
 					layer.y = value;
 				},
 			),
-			this.#position(
-				"Width",
-				() => layer.kind === "image" && Boolean(layer.fullWidth),
-				() => layer.width,
-				(value) => {
-					layer.width = value;
-				},
-				1,
-			),
-			layer.kind === "gradient"
-				? this.#number(
-						"Height",
-						{ min: 1 },
-						() => layer.height,
-						(value) => {
-							layer.height = value;
-						},
-					)
-				: this.#number(
-						"Rotation",
-						{},
-						() => layer.rotation,
-						(value) => {
-							layer.rotation = value;
-						},
-					),
 		];
+		if (layer.kind !== "line") {
+			placement.push(
+				this.#position(
+					"Width",
+					() => layer.kind === "image" && Boolean(layer.fullWidth),
+					() => layer.width,
+					(value) => {
+						layer.width = value;
+					},
+					1,
+				),
+				layer.kind === "gradient"
+					? this.#number(
+							"Height",
+							{ min: 1 },
+							() => layer.height,
+							(value) => {
+								layer.height = value;
+							},
+						)
+					: this.#number(
+							"Rotation",
+							{},
+							() => layer.rotation,
+							(value) => {
+								layer.rotation = value;
+							},
+						),
+			);
+		}
 		form.replaceChildren(
 			heading,
 			...this.#fields(layer, [group(...placement)]),
@@ -277,7 +553,91 @@ export class LayerSettings extends HTMLElement {
 				return this.#riveFields(layer, placement);
 			case "gradient":
 				return [...placement, this.#gradient(layer)];
+			case "line":
+				return this.#lineFields(layer, placement);
 		}
+	}
+
+	#refit(layer: LineLayer): void {
+		const { start, end, middle } = pointsOf(layer);
+		placeLine(layer, start, end, middle);
+	}
+
+	#lineFields(layer: LineLayer, placement: HTMLElement[]): HTMLElement[] {
+		const fill = this.#lineFill(layer);
+		return [
+			this.#select(
+				"Brush",
+				[
+					["flat", "Flat"],
+					["marker", "Marker"],
+					["brush", "Brush"],
+					["ink", "Ink"],
+					["chalk", "Chalk"],
+				],
+				() => layer.brush,
+				(value) => {
+					layer.brush = value as LineLayer["brush"];
+				},
+			),
+			this.#select(
+				"Fill",
+				[
+					["solid", "Solid"],
+					["linear", "Linear gradient"],
+					["radial", "Radial gradient"],
+				],
+				() => layer.fill.kind,
+				(value) => {
+					const kind = value as LineLayer["fill"]["kind"];
+					if (kind === layer.fill.kind) return;
+					layer.fill = withFill(layer, kind);
+					this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
+				},
+			),
+			fill,
+			this.#number(
+				"Thickness",
+				{ min: 1 },
+				() => layer.thickness,
+				(value) => {
+					layer.thickness = value;
+					this.#refit(layer);
+				},
+			),
+			this.#number(
+				"Roughness",
+				{ min: 0, max: 1, step: 0.01 },
+				() => layer.roughness,
+				(value) => {
+					layer.roughness = Math.min(1, Math.max(0, value));
+					this.#refit(layer);
+				},
+			),
+			button("Shuffle", "Draw a new stroke", () => {
+				layer.seed = newSeed();
+				this.#edited();
+			}),
+			...placement,
+		];
+	}
+
+	#lineFill(layer: LineLayer): HTMLElement {
+		if (layer.fill.kind === "solid")
+			return this.#color(
+				"Color",
+				() => (layer.fill.kind === "solid" ? layer.fill.color : "#1d2b36"),
+				(value) => {
+					if (layer.fill.kind === "solid") layer.fill.color = value;
+				},
+			);
+		const editor = document.createElement("gradient-editor") as GradientEditor;
+		editor.addEventListener("edit", () => this.#edited());
+		this.#syncs.push(() => {
+			if (layer.fill.kind === "solid") return;
+			editor.show(layer.fill, layer);
+		});
+		return editor;
 	}
 
 	#textFields(layer: TextLayer, placement: HTMLElement[]): HTMLElement[] {
@@ -334,7 +694,13 @@ export class LayerSettings extends HTMLElement {
 					layer.lineHeight = value;
 				},
 			),
-			this.#kerning(layer),
+			this.#kerning(
+				() => layer.letterSpacing ?? 0,
+				(value) => {
+					if (value) layer.letterSpacing = value;
+					else delete layer.letterSpacing;
+				},
+			),
 			this.#color(
 				"Color",
 				() => layer.color,
@@ -342,7 +708,13 @@ export class LayerSettings extends HTMLElement {
 					layer.color = value;
 				},
 			),
-			this.#textAlign(layer),
+			this.#textAlign(
+				() => layer.align,
+				(value) => {
+					layer.align = value;
+				},
+			),
+			this.#typeStyles(),
 			...placement,
 			this.#toggle(
 				"Grow upward",
@@ -520,26 +892,134 @@ export class LayerSettings extends HTMLElement {
 	}
 
 	showFonts(names: string[]): void {
-		find(this.#root, "datalist").replaceChildren(
-			...names.map((name) => new Option(name, name)),
+		this.#browser.setNames(names);
+	}
+
+	showStyles(styles: TypeStyle[]): void {
+		this.#styles = styles;
+		this.#renderStyles();
+	}
+
+	#currentStyle(): Omit<TypeStyle, "name"> | undefined {
+		const font = this.#same((layer) => layer.font);
+		const weight = this.#same((layer) => layer.weight);
+		const size = this.#same((layer) => layer.size);
+		const lineHeight = this.#same((layer) => layer.lineHeight);
+		const color = this.#same((layer) => layer.color);
+		const align = this.#same((layer) => layer.align);
+		const letterSpacing = this.#same((layer) => layer.letterSpacing ?? 0);
+		if (
+			font === undefined ||
+			weight === undefined ||
+			size === undefined ||
+			lineHeight === undefined ||
+			color === undefined ||
+			align === undefined ||
+			letterSpacing === undefined
+		)
+			return undefined;
+		const style = { font, weight, size, lineHeight, color, align };
+		return letterSpacing ? { ...style, letterSpacing } : style;
+	}
+
+	#applyStyle(style: TypeStyle): void {
+		this.#each((layer) => {
+			layer.font = style.font;
+			layer.weight = style.weight;
+			layer.size = style.size;
+			layer.lineHeight = style.lineHeight;
+			layer.color = style.color;
+			layer.align = style.align;
+			if (style.letterSpacing) layer.letterSpacing = style.letterSpacing;
+			else delete layer.letterSpacing;
+		});
+		this.#edited();
+	}
+
+	#renderStyles(): void {
+		const list = this.#styleList;
+		const empty = this.#styleEmpty;
+		if (!list || !empty) return;
+		empty.hidden = this.#styles.length > 0;
+		list.replaceChildren(
+			...this.#styles.map((style, index) => {
+				const chip = document.createElement("span");
+				chip.style.background = style.color;
+				const name = document.createElement("span");
+				name.textContent = style.name;
+				const apply = button("", `Apply ${style.name}`, () =>
+					this.#applyStyle(style),
+				);
+				apply.append(chip, name);
+				const item = document.createElement("li");
+				item.append(
+					apply,
+					button("✕", `Remove ${style.name}`, () => {
+						this.#styles = this.#styles.filter((_, at) => at !== index);
+						this.#renderStyles();
+						this.dispatchEvent(
+							new CustomEvent("type-styles", { detail: this.#styles }),
+						);
+					}),
+				);
+				return item;
+			}),
 		);
 	}
 
+	#typeStyles(): HTMLElement {
+		const section = document.createElement("section");
+		const heading = document.createElement("h3");
+		heading.textContent = "Type styles";
+		const empty = document.createElement("p");
+		empty.textContent = "No saved type styles yet.";
+		const list = document.createElement("ul");
+		const name = document.createElement("input");
+		name.placeholder = "Name";
+		name.ariaLabel = "Type style name";
+		name.autocomplete = "off";
+		const save = button("Save", "Save the current type style", () => {
+			const label = name.value.trim();
+			const style = this.#currentStyle();
+			if (!label || !style) return;
+			name.value = "";
+			this.#styles = [...this.#styles, { ...style, name: label }];
+			this.#renderStyles();
+			this.dispatchEvent(
+				new CustomEvent("type-styles", { detail: this.#styles }),
+			);
+		});
+		this.#syncs.push(() => {
+			const ready = this.#currentStyle() !== undefined;
+			save.disabled = !ready;
+			save.title = ready
+				? "Save the current type style"
+				: "Selected text uses different styles";
+		});
+		section.append(heading, empty, list, group(name, save));
+		this.#styleList = list;
+		this.#styleEmpty = empty;
+		this.#renderStyles();
+		return section;
+	}
+
 	#font(layer: TextLayer): HTMLElement {
-		const input = document.createElement("input");
-		input.required = true;
-		input.setAttribute("list", "fonts");
-		input.addEventListener("focus", () =>
-			this.dispatchEvent(new CustomEvent("choose-font")),
-		);
-		return this.#bind(
-			"Font",
-			input,
-			() => layer.font,
-			(value) => {
-				layer.font = value;
-			},
-		);
+		const opener = document.createElement("button");
+		opener.type = "button";
+		const show = () => {
+			opener.textContent = layer.font;
+			opener.ariaLabel = `Choose a font. Current font: ${layer.font}`;
+		};
+		show();
+		opener.addEventListener("click", () => {
+			this.dispatchEvent(new CustomEvent("choose-font"));
+			this.#browser.open(layer.text, layer.font, layer.weight);
+		});
+		this.#syncs.push(() => {
+			show();
+			this.#browser.follow(layer.text, layer.font, layer.weight);
+		});
+		return labelled("Font", opener);
 	}
 
 	#description(layer: Layer): HTMLElement {
@@ -570,14 +1050,28 @@ export class LayerSettings extends HTMLElement {
 		control: Control,
 		get: () => string | number,
 		set: (value: string) => void,
+		mixed?: () => boolean,
 	): void {
 		control.addEventListener("input", () => {
-			if (!control.validity.valid) return;
+			if (!control.validity.valid || control.value === "") return;
 			set(control.value);
 			this.#edited();
 		});
 		this.#syncs.push(() => {
 			if (this.#root.activeElement === control) return;
+			const differs = mixed?.() ?? false;
+			control.dataset.mixed = String(differs);
+			control.title = differs ? "Mixed" : "";
+			if (control instanceof HTMLSelectElement) {
+				control.value = differs ? "" : String(get());
+				return;
+			}
+			if (differs && control.type !== "color") {
+				control.value = "";
+				control.placeholder = "Mixed";
+				return;
+			}
+			control.placeholder = "";
 			const value = get();
 			control.value = String(
 				typeof value === "number" ? Math.round(value * 100) / 100 : value,
@@ -590,12 +1084,17 @@ export class LayerSettings extends HTMLElement {
 		control: Control,
 		get: () => string | number,
 		set: (value: string) => void,
+		mixed?: () => boolean,
 	): HTMLLabelElement {
-		this.#watch(control, get, set);
+		this.#watch(control, get, set, mixed);
 		return labelled(text, control);
 	}
 
-	#kerning(layer: TextLayer): HTMLLabelElement {
+	#kerning(
+		get: () => number,
+		set: (value: number) => void,
+		mixed?: () => boolean,
+	): HTMLLabelElement {
 		const input = document.createElement("input");
 		input.type = "number";
 		input.required = true;
@@ -642,12 +1141,9 @@ export class LayerSettings extends HTMLElement {
 		return this.#bind(
 			"Kerning",
 			input,
-			() => layer.letterSpacing ?? 0,
-			(value) => {
-				const number = Number(value);
-				if (number) layer.letterSpacing = number;
-				else delete layer.letterSpacing;
-			},
+			get,
+			(value) => set(Number(value)),
+			mixed,
 		);
 	}
 
@@ -656,6 +1152,7 @@ export class LayerSettings extends HTMLElement {
 		{ min, max, step = "any" }: Attributes,
 		get: () => number,
 		set: (value: number) => void,
+		mixed?: () => boolean,
 	): HTMLLabelElement {
 		const input = document.createElement("input");
 		input.type = "number";
@@ -663,7 +1160,7 @@ export class LayerSettings extends HTMLElement {
 		input.step = String(step);
 		if (min !== undefined) input.min = String(min);
 		if (max !== undefined) input.max = String(max);
-		return this.#bind(text, input, get, (value) => set(Number(value)));
+		return this.#bind(text, input, get, (value) => set(Number(value)), mixed);
 	}
 
 	#position(
@@ -672,8 +1169,9 @@ export class LayerSettings extends HTMLElement {
 		get: () => number,
 		set: (value: number) => void,
 		min?: number,
+		mixed?: () => boolean,
 	): HTMLLabelElement {
-		const label = this.#number(text, { min }, get, set);
+		const label = this.#number(text, { min }, get, set, mixed);
 		this.#syncs.push(() => {
 			find<HTMLInputElement>(label, "input").disabled = isLocked();
 		});
@@ -684,13 +1182,17 @@ export class LayerSettings extends HTMLElement {
 		text: string,
 		get: () => string,
 		set: (value: string) => void,
+		mixed?: () => boolean,
 	): HTMLLabelElement {
 		const input = document.createElement("input");
 		input.type = "color";
-		return this.#bind(text, input, get, set);
+		return this.#bind(text, input, get, set, mixed);
 	}
 
-	#textAlign(layer: TextLayer): HTMLFieldSetElement {
+	#textAlign(
+		get: () => string | undefined,
+		set: (value: TextLayer["align"]) => void,
+	): HTMLFieldSetElement {
 		const fieldset = document.createElement("fieldset");
 		const legend = document.createElement("legend");
 		legend.textContent = "Text align";
@@ -705,7 +1207,7 @@ export class LayerSettings extends HTMLElement {
 			choice.title = label;
 			choice.append(input, icon(path));
 			input.addEventListener("change", () => {
-				layer.align = value;
+				set(value);
 				this.#edited();
 			});
 			fieldset.append(choice);
@@ -713,7 +1215,8 @@ export class LayerSettings extends HTMLElement {
 		});
 		fieldset.prepend(legend);
 		this.#syncs.push(() => {
-			for (const input of inputs) input.checked = input.value === layer.align;
+			const align = get();
+			for (const input of inputs) input.checked = input.value === align;
 		});
 		return fieldset;
 	}
@@ -723,10 +1226,17 @@ export class LayerSettings extends HTMLElement {
 		options: [value: string, label: string][],
 		get: () => string,
 		set: (value: string) => void,
+		mixed?: () => boolean,
 	): HTMLLabelElement {
 		const select = document.createElement("select");
+		if (mixed) {
+			const blank = new Option("Mixed", "");
+			blank.disabled = true;
+			blank.hidden = true;
+			select.add(blank);
+		}
 		for (const [value, label] of options) select.add(new Option(label, value));
-		return this.#bind(text, select, get, set);
+		return this.#bind(text, select, get, set, mixed);
 	}
 }
 

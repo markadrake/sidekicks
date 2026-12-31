@@ -2,12 +2,14 @@ import type {
 	DesignImage,
 	GradientLayer,
 	Layer,
+	LineLayer,
 	RiveLayer,
 	TextLayer,
 } from "./api.js";
 import { find, shadow } from "./element.js";
 import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
 import { type End, lineOf, moveEnd, type Point } from "./gradient-line.js";
+import { controlOf, placeLine, pointsOf } from "./line-stroke.js";
 import {
 	Artwork,
 	canvasWidth,
@@ -68,6 +70,7 @@ const ends = [
 ] as const;
 
 function handlesOf(layer: Layer) {
+	if (layer.kind === "line") return [];
 	if (layer.kind === "text") return sides;
 	if (layer.kind === "gradient" || layer.kind === "rive")
 		return [...corners, ...sides, ...ends];
@@ -246,9 +249,7 @@ export class DesignCanvas extends HTMLElement {
 			if (canvas.width < 1 || canvas.height < 1) continue;
 			try {
 				stills.set(canvas.dataset.layer, canvas.toDataURL("image/png"));
-			} catch {
-				continue;
-			}
+			} catch {}
 		}
 		return stills;
 	}
@@ -312,7 +313,9 @@ export class DesignCanvas extends HTMLElement {
 		this.#overlay.replaceChildren(
 			...image.layers
 				.filter((layer) => selection.has(layer.id))
-				.map((layer) => {
+				.flatMap((layer): HTMLElement[] => {
+					if (layer.kind === "line")
+						return selection.size === 1 ? this.#lineSelection(layer) : [];
 					const { width, height } = this.#sizeOf(layer);
 					const box = document.createElement("div");
 					Object.assign(box.style, {
@@ -335,9 +338,47 @@ export class DesignCanvas extends HTMLElement {
 						}
 						if (layer.kind === "gradient") box.append(...this.#guide(layer));
 					}
-					return box;
+					return [box];
 				}),
 		);
+	}
+
+	#lineSelection(layer: LineLayer): HTMLElement[] {
+		const { start, end, middle } = pointsOf(layer);
+		const bend = controlOf(start, end, middle);
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		svg.dataset.guide = "";
+		svg.setAttribute("width", String(canvasWidth));
+		svg.setAttribute("height", String(this.#view?.height ?? 0));
+		Object.assign(svg.style, {
+			position: "absolute",
+			left: "0",
+			top: "0",
+			overflow: "visible",
+			pointerEvents: "none",
+		});
+		const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+		path.setAttribute(
+			"d",
+			`M${start.x} ${start.y}Q${bend.x} ${bend.y} ${end.x} ${end.y}`,
+		);
+		path.setAttribute("fill", "none");
+		path.setAttribute("stroke", "#1a8cff");
+		path.setAttribute("stroke-width", String(2.5 / this.#scale));
+		svg.append(path);
+		const dot = (name: string, point: Point) => {
+			const handle = document.createElement("span");
+			handle.dataset.point = name;
+			handle.style.left = `${point.x}px`;
+			handle.style.top = `${point.y}px`;
+			return handle;
+		};
+		return [
+			svg as unknown as HTMLElement,
+			dot("a", start),
+			dot("c", middle),
+			dot("b", end),
+		];
 	}
 
 	#isUnderTip(
@@ -702,6 +743,12 @@ export class DesignCanvas extends HTMLElement {
 		if (!target) return;
 		const { image, selection } = this.#view;
 		if (this.#pressGuide(event, target)) return;
+		const held = target.dataset.point;
+		if (held === "a" || held === "b" || held === "c") {
+			const layer = image.layers.find(({ id }) => selection.has(id));
+			if (layer?.kind === "line") this.#bend(event, layer, held);
+			return;
+		}
 		if (target.dataset.side) {
 			const layer = image.layers.find(({ id }) => selection.has(id));
 			if (layer)
@@ -764,6 +811,22 @@ export class DesignCanvas extends HTMLElement {
 		};
 		this.addEventListener("pointerup", stop, { signal: end.signal });
 		this.addEventListener("pointercancel", stop, { signal: end.signal });
+	}
+
+	#bend(event: PointerEvent, layer: LineLayer, held: "a" | "b" | "c"): void {
+		const from = this.#point(event);
+		const origin = pointsOf(layer);
+		const key = { a: "start", b: "end", c: "middle" } as const;
+		this.#track(event, (point) => {
+			const next = {
+				...origin,
+				[key[held]]: {
+					x: origin[key[held]].x + point.x - from.x,
+					y: origin[key[held]].y + point.y - from.y,
+				},
+			};
+			placeLine(layer, next.start, next.end, next.middle);
+		});
 	}
 
 	#move(from: Point): (point: Point) => void {
