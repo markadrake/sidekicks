@@ -1,4 +1,4 @@
-import type { Design, DesignImage, ImageFile } from "./api.js";
+import type { Design, DesignImage, ImageFile, Layer } from "./api.js";
 import { ratioOf, sizeOf } from "./platforms.js";
 import { canvasHeight } from "./render.js";
 
@@ -38,3 +38,10 @@ export function fromText(text: string): Copied | undefined {
 		return;
 	}
 }
+
+export const layersType = "application/x-ad-creative-designer-layers+json";
+
+export type CopiedLayers = {
+	layers: Layer[];
+	files: Record<string, ImageFile>;
+};

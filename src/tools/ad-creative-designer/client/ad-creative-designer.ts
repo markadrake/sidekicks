@@ -16,7 +16,12 @@ import {
 } from "./api.js";
 import { type ColorPalette, offerColors } from "./color-palette.js";
 import "./color-palette.js";
-import { fromText, toText } from "./copied-creative.js";
+import {
+	type CopiedLayers,
+	fromText,
+	layersType,
+	toText,
+} from "./copied-creative.js";
 import { svgFile } from "./svg-file.js";
 import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
@@ -86,6 +91,8 @@ function readAsDataUrl(file: Blob): Promise<string> {
 		reader.readAsDataURL(file);
 	});
 }
+
+const pasteStep = 40;
 
 function toImageFile(source: string): ImageFile {
 	const [head, data] = source.split(",") as [string, string];
@@ -444,6 +451,7 @@ class AdCreativeDesigner extends HTMLElement {
 			),
 		);
 		this.#listen<string>(this.#palette, "pick", (color) => this.#pick(color));
+		window.addEventListener("copy", (event) => this.#copyLayers(event));
 		window.addEventListener("paste", (event) => this.#paste(event));
 		window.addEventListener("keydown", (event) => this.#press(event));
 		window.addEventListener("beforeunload", (event) => {
@@ -794,10 +802,57 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#remove(this.#selection);
 	}
 
+	#filesOf(image: DesignImage): Record<string, ImageFile> {
+		return Object.fromEntries(
+			imageIdsOf([image]).map((id) => [
+				id,
+				toImageFile(this.#sources.get(id)!),
+			]),
+		);
+	}
+
+	#copyLayers(event: ClipboardEvent): void {
+		const layers = this.#selected();
+		if (!event.clipboardData || !layers.length || this.#isTyping(event)) return;
+		const copied: CopiedLayers = {
+			layers,
+			files: this.#filesOf({ ...this.#image, layers }),
+		};
+		event.clipboardData.setData(layersType, JSON.stringify(copied));
+		event.preventDefault();
+		this.#say(layers.length === 1 ? "Layer copied" : "Layers copied");
+	}
+
+	#pasteLayers({ layers, files }: CopiedLayers): void {
+		for (const [id, file] of Object.entries(files))
+			if (!this.#sources.has(id)) this.#sources.set(id, toSource(file));
+		const existing = this.#image.layers;
+		const isCovering = () =>
+			layers.some(({ x, y }) =>
+				existing.some((layer) => layer.x === x && layer.y === y),
+			);
+		while (isCovering())
+			for (const layer of layers) {
+				layer.x += pasteStep;
+				layer.y += pasteStep;
+			}
+		for (const layer of layers) layer.id = crypto.randomUUID();
+		existing.push(...layers);
+		this.#selection = new Set(layers.map(({ id }) => id));
+		this.#show();
+		this.#say(layers.length === 1 ? "Layer pasted" : "Layers pasted");
+	}
+
 	#paste(event: ClipboardEvent): void {
 		if (this.#editingText(event)) return;
 		const data = event.clipboardData;
 		const { files = [], types = [] } = data ?? {};
+		const layers = data?.getData(layersType);
+		if (layers) {
+			event.preventDefault();
+			this.#attempt(async () => this.#pasteLayers(JSON.parse(layers)));
+			return;
+		}
 		const text = data?.getData("text/plain") ?? "";
 		const copied = fromText(text);
 		if (copied) {
@@ -1099,12 +1154,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #copyCreative(image: DesignImage): Promise<void> {
-		const files = Object.fromEntries(
-			imageIdsOf([image]).map((id) => [
-				id,
-				toImageFile(this.#sources.get(id)!),
-			]),
-		);
+		const files = this.#filesOf(image);
 		await navigator.clipboard.writeText(toText(this.#design, image, files));
 		this.#say("Creative copied. Open any design and press ⌘V to paste it.");
 	}
