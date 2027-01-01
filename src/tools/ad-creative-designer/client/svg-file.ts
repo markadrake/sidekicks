@@ -1,15 +1,7 @@
-import { platforms } from "./platforms.js";
+import { longestEdge as edge } from "./platforms.js";
 
 const xmlns = "http://www.w3.org/2000/svg";
 const xhtml = "http://www.w3.org/1999/xhtml";
-const edge = Math.max(
-	...Object.values(platforms).flatMap((platform) =>
-		Object.values(platform.sizes).flatMap((size) =>
-			size ? [size.width, size.height] : [],
-		),
-	),
-);
-
 const units: Record<string, number> = {
 	px: 1,
 	in: 96,

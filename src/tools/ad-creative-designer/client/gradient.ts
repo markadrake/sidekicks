@@ -1,8 +1,13 @@
-import type { Gradient, GradientStop } from "./api.js";
+import type { Gradient, GradientStop, Layer, LineLayer } from "./api.js";
 
 const picked = new WeakMap<Gradient, GradientStop>();
 
 export const fewestStops = 2;
+
+export function gradientOn(layer: Layer | undefined): Gradient | undefined {
+	if (layer?.kind === "gradient") return layer.gradient;
+	return layer?.kind === "text" ? layer.fill : undefined;
+}
 
 export function gradientOf(
 	kind: Gradient["kind"],
@@ -66,4 +71,22 @@ export function removeStop(gradient: Gradient, stop: GradientStop): void {
 	if (gradient.stops.length <= fewestStops) return;
 	gradient.stops.splice(gradient.stops.indexOf(stop), 1);
 	pickStop(gradient);
+}
+
+export function withFill(
+	fill: LineLayer["fill"] | undefined,
+	kind: LineLayer["fill"]["kind"],
+	angle: number,
+): LineLayer["fill"] {
+	const color =
+		fill?.kind === "solid" ? fill.color : (fill?.stops[0]?.color ?? "#1d2b36");
+	if (kind === "solid") return { kind, color };
+	const stops =
+		!fill || fill.kind === "solid"
+			? [
+					{ color, opacity: 1, position: 0 },
+					{ color: "#102040", opacity: 1, position: 100 },
+				]
+			: fill.stops.map((stop) => ({ ...stop }));
+	return kind === "radial" ? { kind, stops } : { kind, angle, stops };
 }

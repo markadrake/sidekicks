@@ -8,7 +8,7 @@
 		"/api/ad-creative-designer/designs": {
 			"get": {
 				"operationId": "listDesigns",
-				"summary": "List saved social media image designs, newest first. Every saved design can be used as a template.",
+				"summary": "List saved social media image designs, newest first, with the creatives each one holds. Every saved design can be used as a template.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -44,7 +44,7 @@
 			},
 			"post": {
 				"operationId": "saveDesign",
-				"summary": "Save a social media image design. To reuse a design as a template, get it, change it, and save it without its id.",
+				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -214,6 +214,82 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ImageFile"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/icons/search": {
+			"post": {
+				"operationId": "searchIcons",
+				"summary": "Search the Lucide icons or the thesvg.org brand logos by name and title, and Lucide icons also by their other names. Exact matches come first, then the rest in name order. Add one to a design by saving an icon layer with its source and name.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IconSearch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IconResults"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/icons/get": {
+			"post": {
+				"operationId": "getIcon",
+				"summary": "Get the SVG markup of a Lucide icon or a brand logo, as an icon layer draws it. Not needed to add an icon layer to a design.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IconRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IconMarkup"
 								}
 							}
 						}
@@ -428,7 +504,7 @@
 		"/api/ad-creative-designer/generate": {
 			"post": {
 				"operationId": "generateImages",
-				"summary": "Fill a saved design's placeholders and create finished image files, one per creative. The design itself is not changed.",
+				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. The design itself is not changed.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -529,6 +605,16 @@
 						"description": "Font size in canvas units",
 						"minimum": 1
 					},
+					"maxHeight": {
+						"type": "number",
+						"description": "The tallest the text may be, in canvas units. Text that would be taller at size is drawn at the largest font size that fits, down to minSize. size itself is not changed. No limit when left out.",
+						"minimum": 1
+					},
+					"minSize": {
+						"type": "number",
+						"description": "The smallest font size maxHeight may shrink the text to, in canvas units. Half of size when left out. Text that still does not fit is drawn at this size and overflows. No effect without maxHeight or when it is above size.",
+						"minimum": 1
+					},
 					"weight": {
 						"type": "integer",
 						"minimum": 100,
@@ -538,6 +624,17 @@
 						"type": "string",
 						"description": "Hex color, such as #0b6e4f",
 						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"fill": {
+						"description": "A gradient for the text, spanning the whole layer box: its width and the height the text is drawn at, so all lines share one gradient. It paints the characters that have no fill of their own in parts. color is still required: it underlines those characters and is the text color when fill is left out.",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
 					},
 					"align": {
 						"type": "string",
@@ -550,7 +647,7 @@
 					},
 					"letterSpacing": {
 						"type": "number",
-						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter."
+						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter. For example, 12 is wide tracking for small caps labels, -2 tightens a large headline."
 					},
 					"placeholder": {
 						"type": "string",
@@ -701,6 +798,20 @@
 						"minimum": 0,
 						"maximum": 100,
 						"description": "Focal point in the picture, as a percent from its top. Keeps that spot in view when the picture is cropped by its box, up to 100 for the far bottom. 50 when left out."
+					},
+					"radius": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Rounds the corners of the picture, in canvas units. More than half the short side makes a pill. 0 when left out."
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid. 1 when left out."
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/Shadow"
 					}
 				}
 			},
@@ -840,7 +951,7 @@
 					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point.",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow.",
 						"items": {
 							"oneOf": [
 								{
@@ -857,6 +968,12 @@
 								},
 								{
 									"$ref": "#/components/schemas/LineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/BoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/IconLayer"
 								}
 							]
 						}
@@ -873,7 +990,8 @@
 					"platform",
 					"ratio",
 					"savedAt",
-					"placeholders"
+					"placeholders",
+					"creatives"
 				],
 				"properties": {
 					"id": {
@@ -913,7 +1031,7 @@
 								},
 								"kind": {
 									"type": "string",
-									"enum": ["text", "image"]
+									"enum": ["text", "image", "icon"]
 								},
 								"description": {
 									"type": "string",
@@ -921,7 +1039,29 @@
 								},
 								"current": {
 									"type": "string",
-									"description": "The text in the design now, or empty for an image"
+									"description": "The text in the design now, the icon name for an icon, or empty for an image"
+								}
+							}
+						}
+					},
+					"creatives": {
+						"type": "array",
+						"description": "The creatives in the design, in order. Give one's name to generateImages as creative to create only that one.",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "placeholders"],
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "The creative's name, such as Cover. A creative with no name goes by Creative and its number, such as Creative 2."
+								},
+								"placeholders": {
+									"type": "array",
+									"description": "Names of the placeholders this creative uses",
+									"items": {
+										"type": "string"
+									}
 								}
 							}
 						}
@@ -964,7 +1104,7 @@
 					},
 					"images": {
 						"type": "array",
-						"description": "The post's images, in order",
+						"description": "The design's creatives, in order. Each is one finished image with its own name and layers: the slides of a carousel, or a set of layouts to pick from.",
 						"minItems": 1,
 						"maxItems": 20,
 						"items": {
@@ -1002,7 +1142,7 @@
 					},
 					"images": {
 						"type": "array",
-						"description": "The post's images, in order",
+						"description": "The design's creatives, in order. Each is one finished image with its own name and layers: the slides of a carousel, or a set of layouts to pick from.",
 						"minItems": 1,
 						"maxItems": 20,
 						"items": {
@@ -1031,6 +1171,208 @@
 						"type": "string",
 						"description": "Image id returned by uploadImage",
 						"pattern": "^[0-9a-f]{64}$"
+					}
+				}
+			},
+			"IconSearch": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["source"],
+				"properties": {
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"query": {
+						"type": "string",
+						"description": "Text to look for. Left out or empty lists the icons in name order.",
+						"maxLength": 100
+					},
+					"limit": {
+						"type": "integer",
+						"description": "Most icons to return. 30 when left out.",
+						"minimum": 1,
+						"maximum": 100
+					},
+					"previews": {
+						"type": "boolean",
+						"description": "Also return the SVG markup of every icon found, which makes the response much larger. Not needed to store an icon."
+					}
+				}
+			},
+			"IconResults": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["icons"],
+				"properties": {
+					"icons": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Icon"
+						}
+					}
+				}
+			},
+			"Icon": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "title"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Name to give an icon layer"
+					},
+					"title": {
+						"type": "string"
+					},
+					"variants": {
+						"type": "array",
+						"description": "Brand logos only: the variants an icon layer accepts",
+						"items": {
+							"type": "string"
+						}
+					},
+					"hex": {
+						"type": "string",
+						"description": "Brand logos only: the brand color, without #"
+					},
+					"categories": {
+						"type": "array",
+						"description": "Brand logos only",
+						"items": {
+							"type": "string"
+						}
+					},
+					"previews": {
+						"type": "object",
+						"description": "SVG markup by variant, when previews was asked for. A Lucide icon has only default, drawn in black.",
+						"additionalProperties": {
+							"type": "string"
+						}
+					}
+				}
+			},
+			"IconLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A Lucide icon or a brand logo. Its height follows the shape of the icon, so a Lucide icon is square.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"rotation",
+					"source",
+					"name"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["icon"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge before rotation, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge before rotation, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the box in canvas units",
+						"minimum": 1
+					},
+					"rotation": {
+						"type": "number",
+						"description": "Clockwise degrees around the layer's center"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					},
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"name": {
+						"type": "string",
+						"description": "Icon name returned by searchIcons, such as megaphone",
+						"minLength": 1
+					},
+					"variant": {
+						"type": "string",
+						"description": "Brand logos only: one of the variants returned by searchIcons. default when left out.",
+						"minLength": 1
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color the icon takes wherever its SVG uses currentColor: every Lucide icon, and the brand logos made that way. Logos with their own colors or no fill keep their look. Black when left out.",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"strokeWidth": {
+						"type": "number",
+						"minimum": 0.5,
+						"maximum": 3,
+						"description": "Lucide icons only: the stroke width in Lucide's own units, where the icon is 24 units wide, so the stroke scales with the icon. Brand logos ignore it. 2 when left out."
+					},
+					"placeholder": {
+						"type": "string",
+						"description": "Marks the layer as replaceable and names it, such as headline. generateImages fills placeholders by name.",
+						"minLength": 1
+					}
+				}
+			},
+			"IconRequest": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["source", "name"],
+				"properties": {
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"name": {
+						"type": "string",
+						"description": "Icon name returned by searchIcons, such as megaphone",
+						"minLength": 1
+					},
+					"variant": {
+						"type": "string",
+						"description": "Brand logos only: one of the variants returned by searchIcons. default when left out.",
+						"minLength": 1
+					}
+				}
+			},
+			"IconMarkup": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["svg"],
+				"properties": {
+					"svg": {
+						"type": "string"
 					}
 				}
 			},
@@ -1225,7 +1567,7 @@
 					},
 					"letterSpacing": {
 						"type": "number",
-						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter."
+						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter. For example, 12 is wide tracking for small caps labels, -2 tightens a large headline."
 					},
 					"color": {
 						"type": "string",
@@ -1285,6 +1627,11 @@
 						"type": "string",
 						"description": "Image id returned by uploadImage",
 						"pattern": "^[0-9a-f]{64}$"
+					},
+					"icon": {
+						"type": "string",
+						"description": "For icon layers: the name of the icon to show instead, as returned by searchIcons for the layer's source. The layer keeps its source, color and other settings. A brand logo keeps its variant when the new logo has it, and takes the default variant otherwise.",
+						"minLength": 1
 					}
 				}
 			},
@@ -1311,6 +1658,15 @@
 						"type": "string",
 						"description": "Leave out to use the design's own ratios",
 						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
+					},
+					"creative": {
+						"type": "string",
+						"description": "Name of the one creative to create, such as Cover, from the design's creatives in listDesigns. Upper and lower case do not matter. Leave out to create every creative.",
+						"minLength": 1
+					},
+					"includeData": {
+						"type": "boolean",
+						"description": "Also returns each finished file, for a caller that cannot read path. Over the API it is base64 in data. Over MCP each file comes as a picture after the text, in the same order as images, and data is left out. This can make the response large."
 					}
 				}
 			},
@@ -1335,6 +1691,10 @@
 					},
 					"bytes": {
 						"type": "integer"
+					},
+					"data": {
+						"type": "string",
+						"description": "The finished file, base64 encoded, the same bytes as at path. Only there when includeData is true, and it can be large. Over MCP the file comes as a picture instead."
 					}
 				}
 			},
@@ -1541,6 +1901,140 @@
 					}
 				}
 			},
+			"BoxLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["kind", "id", "x", "y", "width", "height", "rotation"],
+				"description": "A rectangle: a card, pill, frame or bubble. Fill it, outline it, or both.",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["box"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height in canvas units",
+						"minimum": 1
+					},
+					"rotation": {
+						"type": "number",
+						"description": "Clockwise degrees around the layer's center"
+					},
+					"fill": {
+						"description": "Solid color, or a gradient across the box. Leave out for an outline only.",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/SolidColor"
+							},
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
+					},
+					"radius": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Corner radius in canvas units. More than half the short side makes a pill. 0 when left out."
+					},
+					"stroke": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["color", "width"],
+						"description": "Outline drawn inside the box's edge. Leave out for none.",
+						"properties": {
+							"color": {
+								"type": "string",
+								"description": "Hex color, such as #0b6e4f",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							"width": {
+								"type": "number",
+								"minimum": 1,
+								"description": "Thickness in canvas units"
+							}
+						}
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid. 1 when left out."
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/Shadow"
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"Shadow": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["x", "y", "blur", "color", "opacity"],
+				"description": "A drop shadow that follows the shape of what the layer draws and turns with the layer. Leave out for none.",
+				"properties": {
+					"x": {
+						"type": "number",
+						"description": "How far right the shadow falls, in canvas units"
+					},
+					"y": {
+						"type": "number",
+						"description": "How far down the shadow falls, in canvas units"
+					},
+					"blur": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Softness in canvas units"
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color, such as #0b6e4f",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid"
+					}
+				}
+			},
 			"SolidColor": {
 				"type": "object",
 				"additionalProperties": false,
@@ -1574,7 +2068,7 @@
 						"description": "Position just after the last character"
 					},
 					"fill": {
-						"description": "Color of these characters. Omit it to keep the layer color.",
+						"description": "Color of these characters. Omit it to keep the layer color, or the layer fill when the layer has one. A gradient spans the box around the whole run, from the left-most to the right-most edge of its lines and from the top of its first line to the bottom of its last, so wrapped lines share one gradient. Adjacent runs with the same fill share one box.",
 						"oneOf": [
 							{
 								"$ref": "#/components/schemas/SolidColor"

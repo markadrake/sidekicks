@@ -16,10 +16,31 @@ li {
 	& > button:first-child {
 		text-align: start;
 		overflow-wrap: anywhere;
+
+		&[aria-current] {
+			background: var(--colour-accent);
+			color: var(--colour-on-accent);
+		}
+
+		&[aria-busy="true"] {
+			cursor: progress;
+			outline: 2px solid var(--colour-accent);
+			animation: opening 0.7s ease-in-out infinite alternate;
+		}
 	}
 
 	& small {
 		display: block;
 		opacity: 0.7;
+	}
+}
+
+@keyframes opening {
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0.45;
 	}
 }

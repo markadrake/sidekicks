@@ -6,6 +6,8 @@ import {
 	type Design,
 	type DesignImage,
 	type Gradient,
+	type IconLayer,
+	type IconRequest,
 	type ImageFile,
 	type Layer,
 	type LineLayer,
@@ -27,11 +29,15 @@ import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
 import { find, icon, shadow } from "./element.js";
+import type { IconPicker } from "./icon-picker.js";
+import { iconKey, iconUrl, usesColor } from "./icon-source.js";
+import "./icon-picker.js";
 import { recordVideo } from "./film.js";
 import {
 	activeStop,
 	fewestStops,
 	gradientOf,
+	gradientOn,
 	pickedStop,
 	pickStop,
 	removeStop,
@@ -147,6 +153,7 @@ class AdCreativeDesigner extends HTMLElement {
 		</nav>
 		<creative-board></creative-board>
 		<add-menu popover></add-menu>
+		<icon-picker></icon-picker>
 		<output></output>
 		<header><button type="button" name="toggle-right"></button></header>
 		<aside aria-label="Settings">
@@ -163,11 +170,14 @@ class AdCreativeDesigner extends HTMLElement {
 	);
 	#board = find<CreativeBoard>(this.#root, "creative-board");
 	#menu = find<AddMenu>(this.#root, "add-menu");
+	#icons = find<IconPicker>(this.#root, "icon-picker");
 	#layers = find<LayerList>(this.#root, "layer-list");
 	#settings = find<LayerSettings>(this.#root, "layer-settings");
 	#palette = find<ColorPalette>(this.#root, "color-palette");
 	#colors: PaletteColor[] = [];
 	#saved = find<SavedDesigns>(this.#root, "saved-designs");
+	#busy = 0;
+	#opening = 0;
 	#file = find<HTMLInputElement>(this.#root, "input[type=file]");
 	#riveFile = find<HTMLInputElement>(this.#root, "input[name=rive]");
 	#design = blank();
@@ -248,8 +258,10 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		const adders: Record<Addable, () => void> = {
 			text: () => this.#addText(),
+			box: () => this.#addBox(),
 			line: () => this.#addLine(),
 			image: () => this.#file.click(),
+			icon: () => this.#icons.open(),
 			rive: () => this.#riveFile.click(),
 			linear: () =>
 				this.#addGradient(
@@ -279,6 +291,9 @@ class AdCreativeDesigner extends HTMLElement {
 				}
 				this.#menu.open(x, y);
 			},
+		);
+		this.#listen<IconRequest>(this.#icons, "pick", (picked) =>
+			this.#attempt(() => this.#addIcon(picked)),
 		);
 		this.#file.addEventListener("change", () =>
 			this.#attempt(async () => {
@@ -321,6 +336,7 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#settings.sourceOf = ({ imageId }) => this.#sources.get(imageId) ?? "";
 		this.#settings.loadFont = (name) => this.#fonts.ensure(name);
 		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
+		this.#settings.colorableOf = (layer) => this.#colorable(layer);
 		this.#settings.playingOf = (layer) => this.#board.isRivePlaying(layer.id);
 		this.#settings.spanOf = (layer) =>
 			this.#spans.get(layer.id) ?? { fps: 0, frames: 0 };
@@ -392,11 +408,15 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#listen<{ id: string }>(this.#layers, "remove", ({ id }) =>
 			this.#remove(new Set([id])),
 		);
-		this.#listen<{ id: string }>(this.#saved, "open", ({ id }) =>
-			this.#attempt(() => this.#open(id)),
+		this.#listen<{ id: string; title: string }>(
+			this.#saved,
+			"open",
+			({ id, title }) => this.#attempt(() => this.#open(id, title)),
 		);
-		this.#listen<{ id: string }>(this.#saved, "duplicate", ({ id }) =>
-			this.#attempt(() => this.#open(id, true)),
+		this.#listen<{ id: string; title: string }>(
+			this.#saved,
+			"duplicate",
+			({ id, title }) => this.#attempt(() => this.#open(id, title, true)),
 		);
 		this.#listen<{ id: string; title: string }>(
 			this.#saved,
@@ -460,7 +480,7 @@ class AdCreativeDesigner extends HTMLElement {
 
 		const linked = new URLSearchParams(location.search).get("design");
 		this.#start(this.#design);
-		if (linked) this.#attempt(() => this.#open(linked));
+		if (linked) this.#attempt(() => this.#open(linked, "design"));
 		this.#attempt(() => this.#list());
 		this.#attempt(() => this.#listFonts());
 		this.#attempt(async () =>
@@ -517,10 +537,14 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #attempt(action: () => Promise<void>): Promise<void> {
+		this.#busy++;
+		this.ariaBusy = "true";
 		try {
 			await action();
 		} catch (cause) {
 			this.#say(cause instanceof Error ? cause.message : String(cause));
+		} finally {
+			if (!--this.#busy) this.ariaBusy = null;
 		}
 	}
 
@@ -543,6 +567,7 @@ class AdCreativeDesigner extends HTMLElement {
 
 	#start(design: Design): void {
 		this.#design = design;
+		this.#saved.mark(design.id);
 		this.#showLink();
 		this.#current = 0;
 		this.#selection.clear();
@@ -607,6 +632,9 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#history.record();
 		this.#attempt(() => this.#findColors());
 		this.#attempt(() => this.#loadFonts());
+		this.#attempt(async () => {
+			if (await this.#loadIcons(this.#design.images)) this.#show();
+		});
 	}
 
 	async #listFonts(): Promise<void> {
@@ -651,15 +679,24 @@ class AdCreativeDesigner extends HTMLElement {
 		if (this.#selection.size === 1 && this.#settings.pickForWords(color))
 			return;
 		const chosen = this.#selected().filter(
-			(layer) => layer.kind !== "image" && layer.kind !== "rive",
+			(layer) =>
+				layer.kind !== "image" &&
+				layer.kind !== "rive" &&
+				(layer.kind !== "icon" || this.#colorable(layer)),
 		);
 		for (const layer of chosen) {
-			if (layer.kind === "text") layer.color = color;
+			if (layer.kind === "text" || layer.kind === "icon") layer.color = color;
 			else if (layer.kind === "line") {
 				if (layer.fill.kind === "solid") layer.fill.color = color;
 				else activeStop(layer.fill).color = color;
 			} else if (layer.kind === "gradient")
 				activeStop(layer.gradient).color = color;
+			else if (layer.kind === "box") {
+				if (layer.fill?.kind === "solid") layer.fill.color = color;
+				else if (layer.fill) activeStop(layer.fill).color = color;
+				else if (layer.stroke) layer.stroke.color = color;
+				else layer.fill = { kind: "solid", color };
+			}
 		}
 		if (!chosen.length) this.#image.background.color = color;
 		this.#show();
@@ -788,8 +825,8 @@ class AdCreativeDesigner extends HTMLElement {
 		if (this.#isTyping(event) || !this.#selection.size) return;
 		event.preventDefault();
 		const [layer, ...others] = this.#selected();
-		if (layer?.kind === "gradient" && !others.length) {
-			const { gradient } = layer;
+		const gradient = others.length ? undefined : gradientOn(layer);
+		if (gradient) {
 			const stop = pickedStop(gradient);
 			if (stop) {
 				if (gradient.stops.length <= fewestStops)
@@ -895,8 +932,10 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#select(id?: string, add = false): void {
-		for (const layer of this.#image.layers)
-			if (layer.kind === "gradient") pickStop(layer.gradient);
+		for (const layer of this.#image.layers) {
+			const gradient = gradientOn(layer);
+			if (gradient) pickStop(gradient);
+		}
 		if (id && add && this.#selection.has(id)) this.#selection.delete(id);
 		else {
 			if (!add) this.#selection.clear();
@@ -930,6 +969,19 @@ class AdCreativeDesigner extends HTMLElement {
 			width: canvasWidth / 2,
 			height: canvasWidth / 2,
 			gradient,
+		});
+	}
+
+	#addBox(): void {
+		this.#add({
+			kind: "box",
+			id: crypto.randomUUID(),
+			x: 0,
+			y: 0,
+			width: canvasWidth / 2,
+			height: canvasWidth / 3,
+			rotation: 0,
+			fill: { kind: "solid", color: "#1d2b36" },
 		});
 	}
 
@@ -1032,6 +1084,51 @@ class AdCreativeDesigner extends HTMLElement {
 		});
 	}
 
+	async #addIcon(picked: IconRequest): Promise<void> {
+		const key = iconKey(picked);
+		let markup = this.#sources.get(key);
+		if (!markup) {
+			markup = (await api.getIcon(picked)).svg;
+			this.#sources.set(key, markup);
+		}
+		const color = usesColor(markup) ? "#1d2b36" : undefined;
+		const picture = new Image();
+		picture.src = iconUrl(markup, color);
+		await picture.decode().catch(() => {
+			throw new Error(`${picked.name} could not be drawn`);
+		});
+		const shape = picture.naturalWidth / picture.naturalHeight || 1;
+		const size = canvasWidth / 4;
+		this.#add({
+			kind: "icon",
+			id: crypto.randomUUID(),
+			x: 0,
+			y: 0,
+			width: Math.min(size, size * shape),
+			rotation: 0,
+			...picked,
+			...(color ? { color } : {}),
+		});
+	}
+
+	#colorable(layer: IconLayer): boolean {
+		return usesColor(this.#sources.get(iconKey(layer)) ?? "");
+	}
+
+	async #loadIcons(images: DesignImage[]): Promise<boolean> {
+		let loaded = false;
+		for (const { layers } of images)
+			for (const layer of layers) {
+				if (layer.kind !== "icon" || this.#sources.has(iconKey(layer)))
+					continue;
+				const { source, name, variant } = layer;
+				const { svg } = await api.getIcon({ source, name, variant });
+				this.#sources.set(iconKey(layer), svg);
+				loaded = true;
+			}
+		return loaded;
+	}
+
 	async #addImage(file: File): Promise<void> {
 		if (!this.#file.accept.split(",").includes(file.type))
 			throw new Error("Use a PNG, JPEG, WebP or SVG image");
@@ -1101,16 +1198,28 @@ class AdCreativeDesigner extends HTMLElement {
 		const content = structuredClone(design);
 		await this.#upload(content.images);
 		design.id = (await api.saveDesign(content)).id;
+		this.#saved.mark(design.id);
 		this.#showLink();
 		if (this.#design === design) this.#savedState = stateOf(content);
 		this.#say("Saved");
 		await this.#list();
 	}
 
-	async #open(savedId: string, asCopy = false): Promise<void> {
+	async #open(savedId: string, title: string, asCopy = false): Promise<void> {
 		if (!this.#mayDiscard()) return;
-		const { id, ...design } = await api.getDesign(savedId);
-		await this.#load(design.images);
+		const opening = ++this.#opening;
+		this.#saved.mark(this.#design.id, savedId);
+		this.#say(`Opening ${title}…`);
+		let found: Awaited<ReturnType<typeof api.getDesign>>;
+		try {
+			found = await api.getDesign(savedId);
+			await this.#load(found.images);
+		} catch (cause) {
+			if (opening === this.#opening) this.#saved.mark(this.#design.id);
+			throw cause;
+		}
+		if (opening !== this.#opening) return;
+		const { id, ...design } = found;
 		if (asCopy) {
 			this.#start({ ...design, title: `${design.title} copy` });
 			this.#say(`Opened a copy of ${design.title}`);
@@ -1125,6 +1234,7 @@ class AdCreativeDesigner extends HTMLElement {
 		await api.deleteDesign(id);
 		if (this.#design.id === id) {
 			this.#design.id = undefined;
+			this.#saved.mark(undefined);
 			this.#showLink();
 			this.#savedState = "";
 		}
@@ -1147,10 +1257,14 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #load(images: DesignImage[]): Promise<void> {
-		for (const id of imageIdsOf(images)) {
-			if (this.#sources.has(id)) continue;
-			this.#sources.set(id, toSource(await api.getImage(id)));
-		}
+		await this.#loadIcons(images);
+		await Promise.all(
+			[...new Set(imageIdsOf(images))]
+				.filter((id) => !this.#sources.has(id))
+				.map(async (id) =>
+					this.#sources.set(id, toSource(await api.getImage(id))),
+				),
+		);
 	}
 
 	async #copyCreative(image: DesignImage): Promise<void> {

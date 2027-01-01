@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fontsOf, toFontCss } from "./client/font-css.ts";
-import { getFont, listFonts } from "./fonts.ts";
+import { getFont, listFonts, weightsIn } from "./fonts.ts";
 
 const skip = process.platform !== "darwin" && "fonts are read from macOS";
 
@@ -74,4 +74,47 @@ test("an italic face is returned with its style", { skip }, async () => {
 	}));
 	assert.ok(faces.some((face) => face.style === undefined));
 	assert.ok(faces.some((face) => face.style === "italic"));
+});
+
+function fontWith(tables: [string, Buffer][]): Buffer {
+	const head = Buffer.alloc(12 + tables.length * 16);
+	head.writeUInt16BE(tables.length, 4);
+	let offset = head.length;
+	tables.forEach(([tag, data], index) => {
+		const at = 12 + index * 16;
+		head.write(tag, at, "latin1");
+		head.writeUInt32BE(offset, at + 8);
+		head.writeUInt32BE(data.length, at + 12);
+		offset += data.length;
+	});
+	return Buffer.concat([head, ...tables.map(([, data]) => data)]);
+}
+
+test("a font file's own weight is used", () => {
+	const os2 = (weight: number) => {
+		const table = Buffer.alloc(8);
+		table.writeUInt16BE(weight, 4);
+		return table;
+	};
+	for (const weight of [100, 200, 300, 800, 900])
+		assert.deepEqual(weightsIn(fontWith([["OS/2", os2(weight)]])), {
+			minWeight: weight,
+			maxWeight: weight,
+		});
+	const fvar = Buffer.alloc(36);
+	fvar.writeUInt16BE(1, 8);
+	fvar.writeUInt16BE(20, 10);
+	fvar.write("wght", 16, "latin1");
+	fvar.writeInt32BE(100 * 65536, 20);
+	fvar.writeInt32BE(900 * 65536, 28);
+	assert.deepEqual(
+		weightsIn(
+			fontWith([
+				["OS/2", os2(400)],
+				["fvar", fvar],
+			]),
+		),
+		{ minWeight: 100, maxWeight: 900 },
+	);
+	assert.equal(weightsIn(fontWith([])), undefined);
 });

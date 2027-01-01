@@ -4,13 +4,16 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HttpError } from "../../server/tool.ts";
 import { withBrowser } from "./browser.ts";
+import { iconKey } from "./client/icon-source.ts";
 import { platforms, sizeOf } from "./client/platforms.ts";
 import { followWords } from "./client/text-parts.ts";
 import type { components } from "./generated/api.d.ts";
+import { iconSvg, iconVariants } from "./icons.ts";
 
 type Schemas = components["schemas"];
 type Design = Schemas["Design"];
-type Filled = Schemas["TextLayer"] | Schemas["ImageLayer"];
+type Filled =
+	Schemas["TextLayer"] | Schemas["ImageLayer"] | Schemas["IconLayer"];
 
 export type ImageSource = (id: string) => Schemas["ImageFile"];
 
@@ -19,7 +22,9 @@ const placeholderLayers = (images: Design["images"]) =>
 		.flatMap((image) => image.layers)
 		.filter(
 			(layer): layer is Filled & { placeholder: string } =>
-				(layer.kind === "text" || layer.kind === "image") &&
+				(layer.kind === "text" ||
+					layer.kind === "image" ||
+					layer.kind === "icon") &&
 				Boolean(layer.placeholder),
 		);
 
@@ -35,7 +40,12 @@ export function placeholdersOf(
 		const summary = found.get(name) ?? {
 			name,
 			kind: layer.kind,
-			current: layer.kind === "text" ? layer.text : "",
+			current:
+				layer.kind === "text"
+					? layer.text
+					: layer.kind === "icon"
+						? layer.name
+						: "",
 		};
 		if (layer.description) summary.description ??= layer.description;
 		found.set(name, summary);
@@ -43,14 +53,36 @@ export function placeholdersOf(
 	return [...found.values()];
 }
 
-function fill(
+const kinds = {
+	text: { key: "text", label: "text" },
+	image: { key: "imageId", label: "an image" },
+	icon: { key: "icon", label: "an icon" },
+} as const;
+
+async function swapIcon(
+	layer: Schemas["IconLayer"],
+	name: string,
+	placeholder: string,
+): Promise<void> {
+	const variants = await iconVariants(layer.source, name).catch(
+		(cause: unknown) => {
+			throw cause instanceof HttpError
+				? new HttpError(400, `Placeholder "${placeholder}": ${cause.message}`)
+				: cause;
+		},
+	);
+	layer.name = name;
+	if (layer.variant && !variants.includes(layer.variant)) delete layer.variant;
+}
+
+export async function fill(
 	images: Design["images"],
 	values: Schemas["GenerateRequest"]["values"],
 	imageSource: ImageSource,
-): void {
+): Promise<void> {
 	const placeholders = placeholdersOf(images);
 	const layers = placeholderLayers(images);
-	for (const { placeholder, text, imageId } of values) {
+	for (const { placeholder, ...given } of values) {
 		const found = placeholders.find(({ name }) => name === placeholder);
 		if (!found) {
 			const names = placeholders.map(({ name }) => name).join(", ");
@@ -59,14 +91,12 @@ function fill(
 				`The design has no placeholder named "${placeholder}". ${names ? `It has: ${names}` : "It has no placeholders"}`,
 			);
 		}
-		const [wanted, value, other] =
-			found.kind === "text"
-				? ["text", text, imageId]
-				: ["imageId", imageId, text];
-		if (value === undefined || other !== undefined)
+		const { key, label } = kinds[found.kind];
+		const value = given[key];
+		if (value === undefined || Object.keys(given).some((name) => name !== key))
 			throw new HttpError(
 				400,
-				`Placeholder "${placeholder}" is ${found.kind === "text" ? "text" : "an image"}: give it ${wanted} only`,
+				`Placeholder "${placeholder}" is ${label}: give it ${key} only`,
 			);
 		if (found.kind === "image") stored(value, imageSource);
 		for (const layer of layers) {
@@ -78,6 +108,8 @@ function fill(
 			}
 			if (layer.kind === "image" && found.kind === "image")
 				layer.imageId = value;
+			if (layer.kind === "icon" && found.kind === "icon")
+				await swapIcon(layer, value, placeholder);
 		}
 	}
 }
@@ -153,13 +185,43 @@ const slugOf = (title: string) =>
 		.slice(0, 60)
 		.replace(/^-+|-+$/g, "") || "untitled";
 
+const nameOf = (image: Design["images"][number], index: number) =>
+	image.name?.trim() || `Creative ${index + 1}`;
+
+export function creativesOf(
+	images: Design["images"],
+): Schemas["DesignSummary"]["creatives"] {
+	return images.map((image, index) => ({
+		name: nameOf(image, index),
+		placeholders: placeholdersOf([image]).map(({ name }) => name),
+	}));
+}
+
+function chosen(images: Design["images"], creative?: string): number[] {
+	const all = images.map((_, index) => index);
+	if (creative === undefined) return all;
+	const wanted = creative.trim().toLowerCase();
+	const found = all.filter(
+		(index) =>
+			nameOf(images[index] as Design["images"][number], index).toLowerCase() ===
+			wanted,
+	);
+	if (!found.length)
+		throw new HttpError(
+			400,
+			`The design has no creative named "${creative}". It has: ${images.map(nameOf).join(", ")}`,
+		);
+	return found;
+}
+
 export async function generate(
 	saved: Design,
 	request: Schemas["GenerateRequest"],
 	imageSource: ImageSource,
 ): Promise<Schemas["GeneratedImages"]> {
 	const design = structuredClone(saved);
-	fill(design.images, request.values, imageSource);
+	const picked = chosen(design.images, request.creative);
+	await fill(design.images, request.values, imageSource);
 	resize(design, request);
 
 	const sourceOf = (id: string): [string, string] => {
@@ -170,16 +232,27 @@ export async function generate(
 		const files: (Omit<Schemas["GeneratedImage"], "path" | "bytes"> & {
 			data: string;
 		})[] = [];
-		for (const [index, image] of design.images.entries()) {
+		for (const index of picked) {
+			const image = design.images[index] as Design["images"][number];
 			const sources = image.layers.flatMap((layer) =>
 				layer.kind === "image" ? [layer.imageId] : [],
+			);
+			const icons = await Promise.all(
+				image.layers
+					.filter((layer) => layer.kind === "icon")
+					.map(
+						async (layer): Promise<[string, string]> => [
+							iconKey(layer),
+							await iconSvg(layer),
+						],
+					),
 			);
 			files.push(
 				await evaluate(
 					draw({
 						design,
 						index,
-						sources: [...new Set(sources)].map(sourceOf),
+						sources: [...[...new Set(sources)].map(sourceOf), ...icons],
 						maxBytes: platforms[design.platform].maxBytes,
 					}),
 				),
@@ -195,7 +268,8 @@ export async function generate(
 	await mkdir(folder, { recursive: true });
 	const slug = slugOf(design.title);
 	const images = await Promise.all(
-		drawn.map(async ({ data, mediaType, width, height }, index) => {
+		drawn.map(async ({ data, mediaType, width, height }, at) => {
+			const index = picked[at] ?? at;
 			const extension = mediaType === "image/png" ? "png" : "jpg";
 			const path = join(
 				folder,
@@ -203,7 +277,14 @@ export async function generate(
 			);
 			const bytes = Buffer.from(data, "base64");
 			await writeFile(path, bytes, { flag: "wx" });
-			return { path, mediaType, width, height, bytes: bytes.length };
+			return {
+				path,
+				mediaType,
+				width,
+				height,
+				bytes: bytes.length,
+				...(request.includeData && { data }),
+			};
 		}),
 	);
 	return { images };

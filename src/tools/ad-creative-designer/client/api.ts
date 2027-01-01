@@ -6,8 +6,16 @@ export type ImageLayer = Schemas["ImageLayer"];
 export type GradientLayer = Schemas["GradientLayer"];
 export type RiveLayer = Schemas["RiveLayer"];
 export type LineLayer = Schemas["LineLayer"];
+export type BoxLayer = Schemas["BoxLayer"];
+export type Shadow = Schemas["Shadow"];
 export type Layer =
-	TextLayer | ImageLayer | GradientLayer | RiveLayer | LineLayer;
+	| TextLayer
+	| ImageLayer
+	| GradientLayer
+	| RiveLayer
+	| LineLayer
+	| BoxLayer
+	| IconLayer;
 export type PaletteColor = Schemas["PaletteColor"];
 export type TypeStyle = Schemas["TypeStyle"];
 export type GradientStop = Schemas["GradientStop"];
@@ -17,6 +25,10 @@ export type DesignSummary = Schemas["DesignSummary"];
 export type Design = Schemas["DesignToSave"];
 export type ImageFile = Schemas["ImageFile"];
 export type FontFiles = Schemas["FontFiles"];
+export type Icon = Schemas["Icon"];
+export type IconSource = Schemas["IconSearch"]["source"];
+export type IconRequest = Schemas["IconRequest"];
+export type IconLayer = Schemas["IconLayer"];
 
 async function call<Result>(path: string, body?: object): Promise<Result> {
 	const response = await fetch(`/api/ad-creative-designer/${path}`, {
@@ -44,4 +56,8 @@ export const api = {
 	getFont: (name: string) => call<FontFiles>("fonts/get", { name }),
 	uploadImage: (file: ImageFile) => call<{ id: string }>("images", file),
 	getImage: (id: string) => call<ImageFile>("images/get", { id }),
+	searchIcons: (search: Schemas["IconSearch"]) =>
+		call<Schemas["IconResults"]>("icons/search", search),
+	getIcon: (icon: IconRequest) =>
+		call<Schemas["IconMarkup"]>("icons/get", icon),
 };

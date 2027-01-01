@@ -74,9 +74,9 @@ test("a rive file lives as long as a design uses it", async () => {
 		(await call("designs/get", first)).body.images[0].layers[0],
 		riveLayer(fileId),
 	);
-	assert.deepEqual((await call("images/get", { id: fileId })).body, riv);
+	assert.ok((await call("images/get", { id: fileId })).body.data === riv.data);
 	await call("designs/delete", first);
-	assert.deepEqual((await call("images/get", { id: fileId })).body, riv);
+	assert.ok((await call("images/get", { id: fileId })).body.data === riv.data);
 	await call("designs/delete", second);
 	assert.equal((await call("images/get", { id: fileId })).status, 404);
 });

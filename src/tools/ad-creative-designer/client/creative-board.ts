@@ -128,6 +128,7 @@ class Creative {
 		image: DesignImage,
 		index: number,
 		room: { width: number; height: number },
+		zoom: number,
 	): void {
 		const { images, current, sources } = board;
 		const isCurrent = index === current;
@@ -143,10 +144,9 @@ class Creative {
 		this.#duplicate.disabled = images.length >= board.limit;
 
 		const height = board.heightOf(image);
-		const scale = Math.max(
-			0.05,
-			Math.min(room.width / canvasWidth, room.height / height),
-		);
+		const scale =
+			zoom *
+			Math.max(0.05, Math.min(room.width / canvasWidth, room.height / height));
 		if (!isCurrent) this.canvas.stopRive();
 		const state = JSON.stringify([isCurrent, height, scale]);
 		if (!isCurrent && state === this.#painted) return;
@@ -161,16 +161,43 @@ class Creative {
 	}
 }
 
+const minZoom = 0.25;
+const maxZoom = 4;
+
 export class CreativeBoard extends HTMLElement {
 	#root = shadow(this, "creative-board.css", "<p role='status'></p><ol></ol>");
 	#list = find(this.#root, "ol");
 	#creatives = new Map<DesignImage, Creative>();
 	#order: DesignImage[] = [];
 	#board: Board | undefined;
+	#zoom = 1;
+	#pinch = 1;
 
 	constructor() {
 		super();
 		new ResizeObserver(() => this.#paint()).observe(this.#list);
+		this.#list.addEventListener(
+			"wheel",
+			(event) => {
+				if (!event.ctrlKey) return;
+				event.preventDefault();
+				this.#zoomTo(this.#zoom * Math.exp(-event.deltaY * 0.01), event);
+			},
+			{ passive: false },
+		);
+		this.#list.addEventListener("gesturestart", (event) => {
+			event.preventDefault();
+			this.#pinch = this.#zoom;
+		});
+		this.#list.addEventListener("gesturechange", (event) => {
+			event.preventDefault();
+			const { scale, clientX, clientY } = event as Event & {
+				scale: number;
+				clientX: number;
+				clientY: number;
+			};
+			this.#zoomTo(this.#pinch * scale, { clientX, clientY });
+		});
 		this.#list.addEventListener("pointerdown", (event) => {
 			if (event.target === this.#list)
 				this.#send("select", { index: this.#board?.current, add: false });
@@ -264,6 +291,21 @@ export class CreativeBoard extends HTMLElement {
 		);
 	}
 
+	#zoomTo(wanted: number, at: { clientX: number; clientY: number }): void {
+		const zoom = Math.min(maxZoom, Math.max(minZoom, wanted));
+		if (zoom === this.#zoom) return;
+		const list = this.#list;
+		const box = list.getBoundingClientRect();
+		const x = at.clientX - box.left;
+		const y = at.clientY - box.top;
+		const change = zoom / this.#zoom;
+		const left = (list.scrollLeft + x) * change - x;
+		const top = (list.scrollTop + y) * change - y;
+		this.#zoom = zoom;
+		this.#paint();
+		list.scrollTo({ left, top });
+	}
+
 	#paint(): void {
 		const board = this.#board;
 		if (!board) return;
@@ -272,7 +314,7 @@ export class CreativeBoard extends HTMLElement {
 			height: this.#list.clientHeight - roomAround.height,
 		};
 		board.images.forEach((image, index) => {
-			this.#creatives.get(image)?.show(board, image, index, room);
+			this.#creatives.get(image)?.show(board, image, index, room, this.#zoom);
 		});
 	}
 }

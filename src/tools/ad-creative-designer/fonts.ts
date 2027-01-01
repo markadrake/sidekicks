@@ -106,14 +106,21 @@ function clampWeight(value: number): number {
 	return Math.min(1000, Math.max(1, value));
 }
 
-function weightRange(font: Buffer): { minWeight: number; maxWeight: number } {
+function tableOf(font: Buffer, tag: string): Buffer | undefined {
 	const tables = font.readUInt16BE(4);
 	for (let index = 0; index < tables; index++) {
 		const at = 12 + index * 16;
-		if (font.toString("latin1", at, at + 4) !== "fvar") continue;
+		if (font.toString("latin1", at, at + 4) !== tag) continue;
 		const offset = font.readUInt32BE(at + 8);
-		const length = font.readUInt32BE(at + 12);
-		const fvar = font.subarray(offset, offset + length);
+		return font.subarray(offset, offset + font.readUInt32BE(at + 12));
+	}
+}
+
+export function weightsIn(
+	font: Buffer,
+): { minWeight: number; maxWeight: number } | undefined {
+	const fvar = tableOf(font, "fvar");
+	if (fvar) {
 		const axes = fvar.readUInt16BE(8);
 		const axisSize = fvar.readUInt16BE(10);
 		for (let axis = 0; axis < axes; axis++) {
@@ -127,7 +134,14 @@ function weightRange(font: Buffer): { minWeight: number; maxWeight: number } {
 			};
 		}
 	}
-	return { minWeight: 400, maxWeight: 400 };
+	const os2 = tableOf(font, "OS/2");
+	if (!os2 || os2.length < 6) return;
+	const weight = clampWeight(os2.readUInt16BE(4));
+	return { minWeight: weight, maxWeight: weight };
+}
+
+function weightRange(font: Buffer): { minWeight: number; maxWeight: number } {
+	return weightsIn(font) ?? { minWeight: 400, maxWeight: 400 };
 }
 
 async function filesFrom(members: Member[]): Promise<FontFile[]> {
@@ -146,12 +160,17 @@ async function filesFrom(members: Member[]): Promise<FontFile[]> {
 		});
 	}
 	return Promise.all(
-		[...weights].map(async ([path, found]) => ({
-			minWeight: Math.min(...found.weights),
-			maxWeight: Math.max(...found.weights),
-			...(found.italic ? { style: "italic" as const } : {}),
-			data: (await readBytes(path)).toString("base64"),
-		})),
+		[...weights].map(async ([path, found]) => {
+			const font = await readBytes(path);
+			return {
+				...(weightsIn(font) ?? {
+					minWeight: Math.min(...found.weights),
+					maxWeight: Math.max(...found.weights),
+				}),
+				...(found.italic ? { style: "italic" as const } : {}),
+				data: font.toString("base64"),
+			};
+		}),
 	);
 }
 

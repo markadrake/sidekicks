@@ -21,6 +21,10 @@ function nameOf(layer: Layer): string {
 				: "Radial gradient";
 		case "line":
 			return "Line";
+		case "box":
+			return "Box";
+		case "icon":
+			return layer.name;
 	}
 }
 

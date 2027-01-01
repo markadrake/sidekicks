@@ -1,12 +1,16 @@
 import { loadedCss } from "./font-css.js";
 import type {
+	BoxLayer,
 	DesignImage,
+	ImageLayer,
 	Layer,
 	LineLayer,
 	RiveLayer,
+	Gradient,
 	TextLayer,
 } from "./api.js";
-import { hex, lineOf, toCss } from "./gradient-line.js";
+import { type Box, hex, lineOf, toCss, toCssWithin } from "./gradient-line.js";
+import { iconKey, iconUrl } from "./icon-source.js";
 import { strokeOf } from "./line-stroke.js";
 import type { Size } from "./platforms.js";
 import { drawRiveFrame, riveBytes } from "./rive-draw.js";
@@ -27,15 +31,19 @@ function createLayer({ id, kind }: Layer, still?: string): HTMLElement {
 			? "img"
 			: {
 					text: "p",
-					image: "img",
+					image: "div",
 					gradient: "div",
 					rive: "canvas",
 					line: "div",
+					box: "div",
+					icon: "div",
 				}[kind],
 	);
 	element.dataset.layer = id;
 	element.dataset.kind = still ? "still" : kind;
 	if (still) element.setAttribute("src", still);
+	else if (kind === "image" || kind === "icon")
+		element.append(document.createElement("img"));
 	return element;
 }
 
@@ -234,14 +242,23 @@ export function writeCaret(holder: HTMLElement, caret: Caret): void {
 		);
 }
 
-const sharedFills = new Set<HTMLElement>();
+type Run = { fill: Gradient; words: HTMLElement[]; wholeLayer?: boolean };
+
+const room = 0.15;
 
 function loosen(element: HTMLElement, layer: TextLayer): void {
 	const spacing = layer.letterSpacing ?? 0;
 	if (spacing >= 0) return;
-	const room = `${-spacing / 100}em`;
-	element.style.paddingInlineEnd = room;
-	element.style.marginInlineEnd = `-${room}`;
+	const space = `${-spacing / 100}em`;
+	element.style.paddingInlineEnd = space;
+	element.style.marginInlineEnd = `-${space}`;
+	element.style.boxDecorationBreak = "clone";
+}
+
+function pad(element: HTMLElement, layer: TextLayer): void {
+	const space = `${Math.max(room, -(layer.letterSpacing ?? 0) / 100)}em`;
+	element.style.paddingInline = space;
+	element.style.marginInline = `-${space}`;
 	element.style.boxDecorationBreak = "clone";
 }
 
@@ -266,36 +283,11 @@ function paintMark(
 	element.style.textDecorationColor = lineColor(piece.fill, layer);
 }
 
-function paintFill(
-	element: HTMLElement,
-	fill: NonNullable<TextPiece["fill"]>,
-	layer: TextLayer,
-): void {
-	if (fill.kind === "solid") {
-		element.style.color = fill.color;
-		return;
-	}
+function clip(element: HTMLElement): void {
 	Object.assign(element.style, {
-		backgroundImage: toCss(fill, { width: 100, height: 100 }),
 		backgroundClip: "text",
 		color: "transparent",
 	});
-	loosen(element, layer);
-}
-
-function nodeOf(piece: TextPiece, layer: TextLayer): Node | string {
-	if (
-		piece.bold === undefined &&
-		!piece.italic &&
-		!piece.underline &&
-		!piece.fill
-	)
-		return piece.text;
-	const words = document.createElement("span");
-	words.textContent = piece.text;
-	paintMark(words, piece, layer);
-	if (piece.fill) paintFill(words, piece.fill, layer);
-	return words;
 }
 
 function sameFill(left: TextPiece, right: TextPiece): boolean {
@@ -304,85 +296,169 @@ function sameFill(left: TextPiece, right: TextPiece): boolean {
 	);
 }
 
-function grouped(pieces: TextPiece[], layer: TextLayer): HTMLElement {
-	const fill = pieces[0]?.fill;
-	const outer = document.createElement("span");
-	for (const piece of pieces) {
-		const inner = document.createElement("span");
-		inner.textContent = piece.text;
-		paintMark(inner, piece, layer);
-		if (fill?.kind === "solid") inner.style.color = fill.color;
-		outer.append(inner);
-	}
-	if (fill && fill.kind !== "solid") {
-		outer.style.backgroundImage = toCss(fill, { width: 100, height: 100 });
-		for (const inner of outer.children)
-			if (inner instanceof HTMLElement) loosen(inner, layer);
-		sharedFills.add(outer);
-	}
-	return outer;
-}
-
-function wordsOf(layer: TextLayer): (Node | string)[] {
-	const pieces = splitText(layer.text, layer.parts);
+function wordsOf(layer: TextLayer): {
+	nodes: (Node | string)[];
+	runs: Run[];
+} {
 	const nodes: (Node | string)[] = [];
-	for (let index = 0; index < pieces.length; ) {
-		const piece = pieces[index];
-		if (!piece) break;
-		let next = index + 1;
-		if (piece.fill)
-			while (next < pieces.length) {
-				const following = pieces[next];
-				if (!following || !sameFill(piece, following)) break;
-				next++;
-			}
-		const group = pieces.slice(index, next);
-		nodes.push(group.length > 1 ? grouped(group, layer) : nodeOf(piece, layer));
-		index = next;
+	const runs: Run[] = [];
+	const rest: HTMLElement[] = [];
+	let previous: TextPiece | undefined;
+	for (const piece of splitText(layer.text, layer.parts)) {
+		const { fill, bold, italic, underline } = piece;
+		const takesLayerFill = !fill && layer.fill !== undefined;
+		if (
+			bold === undefined &&
+			!italic &&
+			!underline &&
+			!fill &&
+			!takesLayerFill
+		) {
+			nodes.push(piece.text);
+			previous = piece;
+			continue;
+		}
+		const words = document.createElement("span");
+		words.textContent = piece.text;
+		paintMark(words, piece, layer);
+		if (fill?.kind === "solid") words.style.color = fill.color;
+		else if (fill) {
+			clip(words);
+			loosen(words, layer);
+			if (previous && sameFill(previous, piece)) runs.at(-1)?.words.push(words);
+			else runs.push({ fill, words: [words] });
+		} else if (takesLayerFill) {
+			clip(words);
+			pad(words, layer);
+			rest.push(words);
+		}
+		nodes.push(words);
+		previous = piece;
 	}
-	return nodes;
+	if (layer.fill)
+		runs.push({ fill: layer.fill, words: rest, wholeLayer: true });
+	return { nodes, runs };
 }
 
-function clip(element: HTMLElement, image: string): void {
-	Object.assign(element.style, {
-		backgroundImage: image,
-		backgroundClip: "text",
-		color: "transparent",
+const graphemes = new Intl.Segmenter();
+
+function splitAtLines(words: HTMLElement): HTMLElement[] {
+	const node = words.firstChild;
+	if (!node || words.getClientRects().length < 2) return [words];
+	const text = node.textContent ?? "";
+	const range = document.createRange();
+	const cuts = [0];
+	let top: number | undefined;
+	for (const { segment, index } of graphemes.segment(text)) {
+		range.setStart(node, index);
+		range.setEnd(node, index + segment.length);
+		const rect = range.getClientRects()[0];
+		if (!rect) continue;
+		if (top !== undefined && rect.top - top > rect.height / 2) cuts.push(index);
+		top = rect.top;
+	}
+	if (cuts.length === 1) return [words];
+	const lines = cuts.map((from, index) => {
+		const line = words.cloneNode() as HTMLElement;
+		line.textContent = text.slice(from, cuts[index + 1]);
+		return line;
 	});
+	words.replaceWith(...lines);
+	return lines;
 }
 
-function shareFill(outer: HTMLElement): void {
-	const image = outer.style.backgroundImage;
-	const kids = [...outer.children].filter(
-		(node): node is HTMLElement => node instanceof HTMLElement,
-	);
-	outer.style.backgroundImage = "";
-	if (!image || kids.length === 0) return;
-	const width = outer.offsetWidth;
-	const height = outer.offsetHeight;
-	const box = outer.getBoundingClientRect();
-	const scale = width > 0 && box.width > 0 ? box.width / width : 0;
-	const wrapped =
-		outer.getClientRects().length !== 1 ||
-		kids.some((kid) => kid.getClientRects().length !== 1);
-	if (wrapped || scale === 0 || height === 0) {
-		for (const kid of kids) clip(kid, image);
+const drawnRect = (words: HTMLElement) =>
+	[...words.getClientRects()].find((rect) => rect.width > 0);
+
+function spread(
+	{ fill, wholeLayer }: Run,
+	words: HTMLElement[],
+	holder: HTMLElement,
+): void {
+	const held = holder.getBoundingClientRect();
+	const { width, height } = getComputedStyle(holder);
+	const size = {
+		width: Number.parseFloat(width),
+		height: Number.parseFloat(height),
+	};
+	const scale = size.width > 0 ? held.width / size.width : 0;
+	const lines = words.flatMap((line) => {
+		const rect = drawnRect(line);
+		return rect && scale > 0 ? [{ line, rect }] : [];
+	});
+	if (!lines.length) {
+		const square: Box = { width: 100, height: 100 };
+		for (const line of words) line.style.backgroundImage = toCss(fill, square);
 		return;
 	}
-	for (const kid of kids) {
-		const rect = kid.getBoundingClientRect();
-		clip(kid, image);
-		kid.style.backgroundRepeat = "no-repeat";
-		kid.style.backgroundSize = `${width}px ${height}px`;
-		const x = -(rect.left - box.left) / scale;
-		const y = -(rect.top - box.top) / scale;
-		kid.style.backgroundPosition = `${x}px ${y}px`;
-	}
+	const left = wholeLayer
+		? held.left
+		: Math.min(...lines.map(({ rect }) => rect.left));
+	const top = wholeLayer
+		? held.top
+		: Math.min(...lines.map(({ rect }) => rect.top));
+	const box = wholeLayer
+		? size
+		: {
+				width:
+					(Math.max(...lines.map(({ rect }) => rect.right)) - left) / scale,
+				height:
+					(Math.max(...lines.map(({ rect }) => rect.bottom)) - top) / scale,
+			};
+	for (const { line, rect } of lines)
+		line.style.backgroundImage = toCssWithin(fill, box, {
+			x: (rect.left - left) / scale,
+			y: (rect.top - top) / scale,
+			width: rect.width / scale,
+			height: rect.height / scale,
+		});
 }
 
-function settleFills(): void {
-	for (const outer of sharedFills) shareFill(outer);
-	sharedFills.clear();
+function paintRuns(
+	element: HTMLElement,
+	holder: HTMLElement,
+	runs: Run[],
+): void {
+	if (!runs.length) return;
+	const turned = [element, holder].map(({ style }) => ({
+		style,
+		transform: style.transform,
+	}));
+	for (const { style } of turned) style.transform = "";
+	const split = runs.map((run) => ({
+		run,
+		words: run.words.flatMap(splitAtLines),
+	}));
+	for (const { run, words } of split) spread(run, words, holder);
+	for (const { style, transform } of turned.reverse())
+		style.transform = transform;
+}
+
+function sizeText(
+	element: HTMLElement,
+	size: number,
+	lineHeight: number,
+): void {
+	element.style.fontSize = `${size}px`;
+	element.style.minHeight = `${size * lineHeight}px`;
+}
+
+function fitText(element: HTMLElement, layer: TextLayer): void {
+	const { size, lineHeight, maxHeight, minSize = size / 2 } = layer;
+	if (maxHeight === undefined) return;
+	const overflows = (tried: number) => {
+		sizeText(element, tried, lineHeight);
+		return Number.parseFloat(getComputedStyle(element).height) > maxHeight;
+	};
+	if (!overflows(size)) return;
+	let low = Math.min(minSize, size);
+	let high = size;
+	while (high - low > 0.1) {
+		const middle = (low + high) / 2;
+		if (overflows(middle)) high = middle;
+		else low = middle;
+	}
+	sizeText(element, low, lineHeight);
 }
 
 function paintText(
@@ -406,32 +482,33 @@ function paintText(
 				: undefined);
 	const editing = previous.isContentEditable || placed !== undefined;
 	let holder = element;
+	const { nodes, runs } = wordsOf(layer);
 	if (layer.fade) {
 		const text = document.createElement("span");
-		text.append(...wordsOf(layer));
+		text.append(...nodes);
 		text.style.display = "block";
 		text.style.transform = element.style.transform;
 		element.style.transform = "";
 		element.style.isolation = "isolate";
 		element.replaceChildren(fadeBehind(layer, layer.fade, height), text);
 		holder = text;
-	} else element.replaceChildren(...wordsOf(layer));
+	} else element.replaceChildren(...nodes);
 	holders.set(element, holder);
 	if (previous !== holder) previous.removeAttribute("contenteditable");
 	Object.assign(element.style, {
 		fontFamily: `${JSON.stringify(layer.font)}, sans-serif`,
-		fontSize: `${layer.size}px`,
 		fontWeight: String(layer.weight),
 		lineHeight: String(layer.lineHeight),
-		minHeight: `${layer.size * layer.lineHeight}px`,
 		color: layer.color,
 		textAlign: layer.align,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "break-word",
 	});
+	sizeText(element, layer.size, layer.lineHeight);
 	if (layer.letterSpacing)
 		element.style.letterSpacing = `${layer.letterSpacing}%`;
-	settleFills();
+	fitText(element, layer);
+	paintRuns(element, holder, runs);
 	if (!editing) return;
 	holder.contentEditable = "true";
 	holder.spellcheck = false;
@@ -445,6 +522,113 @@ function paintText(
 function setSource(element: HTMLElement, source: string): void {
 	if ((element.getAttribute("src") ?? "") !== source)
 		element.setAttribute("src", source);
+}
+
+function paintEffects(
+	element: HTMLElement,
+	{ opacity, shadow }: ImageLayer | BoxLayer,
+	blur = 0,
+): void {
+	const filters = blur ? [`blur(${blur}px)`] : [];
+	if (shadow)
+		filters.push(
+			`drop-shadow(${shadow.x}px ${shadow.y}px ${shadow.blur / 2}px ${hex(shadow.color, shadow.opacity)})`,
+		);
+	element.style.filter = filters.join(" ");
+	element.style.opacity = String(opacity ?? "");
+}
+
+function roundPicture(
+	picture: HTMLImageElement,
+	{ radius, fit, focusX = 50, focusY = 50 }: ImageLayer,
+	box: { width: number; height: number | undefined },
+): void {
+	const round = () => {
+		const { naturalWidth, naturalHeight } = picture;
+		let spareX = 0;
+		let spareY = 0;
+		if (fit === "contain" && box.height && naturalWidth && naturalHeight) {
+			const scale = Math.min(
+				box.width / naturalWidth,
+				box.height / naturalHeight,
+			);
+			spareX = box.width - naturalWidth * scale;
+			spareY = box.height - naturalHeight * scale;
+		}
+		const left = (spareX * focusX) / 100;
+		const top = (spareY * focusY) / 100;
+		picture.style.clipPath = `inset(${top}px ${spareX - left}px ${spareY - top}px ${left}px round ${radius}px)`;
+	};
+	picture.onload = radius ? round : null;
+	if (radius) round();
+	else picture.style.clipPath = "";
+}
+
+function paintImage(
+	element: HTMLElement,
+	layer: ImageLayer,
+	source: string,
+	frameHeight: number,
+	shiftY: string,
+): void {
+	const picture = element.firstElementChild as HTMLImageElement;
+	setSource(picture, source);
+	element.style.height = layer.height ? `${layer.height}px` : "auto";
+	if (layer.fullWidth)
+		Object.assign(element.style, {
+			left: "0",
+			width: "100%",
+			translate: `0 ${shiftY}`,
+		});
+	if (layer.fullHeight)
+		Object.assign(element.style, {
+			top: "0",
+			height: "100%",
+			translate: element.style.translate.replace(/ .*/, ""),
+		});
+	const height = layer.fullHeight ? frameHeight : layer.height;
+	Object.assign(picture.style, {
+		display: "block",
+		width: "100%",
+		height: height ? "100%" : "auto",
+		objectFit: layer.fit ?? "cover",
+		objectPosition: `${layer.focusX ?? 50}% ${layer.focusY ?? 50}%`,
+		maxWidth: "none",
+	});
+	roundPicture(picture, layer, {
+		width: layer.fullWidth ? canvasWidth : layer.width,
+		height,
+	});
+	paintEffects(element, layer, layer.blur);
+}
+
+function paintIcon(
+	element: HTMLElement,
+	layer: Extract<Layer, { kind: "icon" }>,
+	markup: string | undefined,
+): void {
+	const picture = element.firstElementChild as HTMLImageElement;
+	const strokeWidth = layer.source === "lucide" ? layer.strokeWidth : undefined;
+	if (markup) setSource(picture, iconUrl(markup, layer.color, strokeWidth));
+	Object.assign(picture.style, {
+		display: "block",
+		width: "100%",
+		height: "auto",
+		maxWidth: "none",
+	});
+}
+
+function paintBox(element: HTMLElement, layer: BoxLayer): void {
+	const { fill, stroke } = layer;
+	Object.assign(element.style, {
+		height: `${layer.height}px`,
+		borderRadius: `${layer.radius ?? 0}px`,
+		border: stroke ? `${stroke.width}px solid ${stroke.color}` : "",
+		backgroundColor: fill?.kind === "solid" ? fill.color : "",
+		backgroundImage: fill && fill.kind !== "solid" ? toCss(fill, layer) : "",
+		backgroundOrigin: "border-box",
+	});
+	paintEffects(element, layer);
 }
 
 function paintLayer(
@@ -477,26 +661,13 @@ function paintLayer(
 			paintText(element, layer, height, caret);
 			break;
 		case "image":
-			setSource(element, sources.get(layer.imageId) ?? "");
-			Object.assign(element.style, {
-				height: layer.height ? `${layer.height}px` : "auto",
-				objectFit: layer.fit ?? "cover",
-				objectPosition: `${layer.focusX ?? 50}% ${layer.focusY ?? 50}%`,
-				maxWidth: "none",
-			});
-			if (layer.fullWidth)
-				Object.assign(element.style, {
-					left: "0",
-					width: "100%",
-					translate: `0 ${shiftY}`,
-				});
-			if (layer.fullHeight)
-				Object.assign(element.style, {
-					top: "0",
-					height: "100%",
-					translate: element.style.translate.replace(/ .*/, ""),
-				});
-			element.style.filter = layer.blur ? `blur(${layer.blur}px)` : "";
+			paintImage(
+				element,
+				layer,
+				sources.get(layer.imageId) ?? "",
+				height,
+				shiftY,
+			);
 			break;
 		case "rive":
 			element.style.height = `${layer.height}px`;
@@ -514,6 +685,12 @@ function paintLayer(
 			element.style.overflow = "visible";
 			element.style.pointerEvents = "none";
 			element.replaceChildren(strokeSvg(layer));
+			break;
+		case "box":
+			paintBox(element, layer);
+			break;
+		case "icon":
+			paintIcon(element, layer, sources.get(iconKey(layer)));
 	}
 }
 
@@ -645,6 +822,14 @@ export class Artwork {
 		this.#elements = elements;
 	}
 
+	async loaded(): Promise<void> {
+		await Promise.all(
+			[...this.frame.querySelectorAll("img")].map((picture) =>
+				picture.decode().catch(() => {}),
+			),
+		);
+	}
+
 	elementOf(layer: Layer): HTMLElement | undefined {
 		return this.#elements.get(layer.id);
 	}
@@ -709,7 +894,10 @@ export async function drawStill(
 	host.style.pointerEvents = "none";
 	host.append(artwork.frame);
 	document.body.append(host);
-	artwork.paint({ ...image, layers }, layoutHeight, sources);
+	const drawn = { ...image, layers };
+	artwork.paint(drawn, layoutHeight, sources);
+	await artwork.loaded();
+	artwork.paint(drawn, layoutHeight, sources);
 	if (!showBackground) artwork.frame.style.backgroundColor = "transparent";
 	const canvas = await rasterize(
 		artwork.frame,
@@ -744,6 +932,8 @@ export async function drawImage(
 	host.style.pointerEvents = "none";
 	host.append(artwork.frame);
 	document.body.append(host);
+	artwork.paint(image, height, sources, frames);
+	await artwork.loaded();
 	artwork.paint(image, height, sources, frames);
 	const canvas = await rasterize(
 		artwork.frame,

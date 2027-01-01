@@ -16,13 +16,28 @@ export class SavedDesigns extends HTMLElement {
 		"<h2>Saved designs</h2><p>Nothing saved yet.</p><ul></ul>",
 	);
 
+	#opens = new Map<string, HTMLButtonElement>();
+	#openId: string | undefined;
+	#openingId: string | undefined;
+
+	mark(openId: string | undefined, openingId?: string): void {
+		this.#openId = openId;
+		this.#openingId = openingId;
+		for (const [id, open] of this.#opens) {
+			open.toggleAttribute("aria-current", id === openId && !openingId);
+			open.ariaBusy = id === openingId ? "true" : null;
+		}
+	}
+
 	show(designs: DesignSummary[]): void {
+		this.#opens.clear();
 		find(this.#root, "p").hidden = designs.length > 0;
 		find(this.#root, "ul").replaceChildren(
 			...designs.map(({ id, title, description, platform, ratio, savedAt }) => {
 				const send = (name: string) => () =>
 					this.dispatchEvent(new CustomEvent(name, { detail: { id, title } }));
 				const open = button(title, `Open ${title}`, send("open"));
+				this.#opens.set(id, open);
 				for (const text of [
 					description,
 					`${platforms[platform].label} ${ratio}`,
@@ -48,6 +63,7 @@ export class SavedDesigns extends HTMLElement {
 				return item;
 			}),
 		);
+		this.mark(this.#openId, this.#openingId);
 	}
 }
 

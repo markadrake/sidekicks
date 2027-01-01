@@ -192,32 +192,6 @@ function strokePaths(
 	return paths;
 }
 
-export function withFill(
-	layer: LineLayer,
-	kind: LineLayer["fill"]["kind"],
-): LineLayer["fill"] {
-	const color =
-		layer.fill.kind === "solid"
-			? layer.fill.color
-			: (layer.fill.stops[0]?.color ?? "#1d2b36");
-	if (kind === "solid") return { kind: "solid", color };
-	const stops =
-		layer.fill.kind === "solid"
-			? [
-					{ color, opacity: 1, position: 0 },
-					{ color: "#102040", opacity: 1, position: 100 },
-				]
-			: layer.fill.stops.map((stop) => ({ ...stop }));
-	if (kind === "radial") return { kind, stops };
-	const degrees =
-		(Math.atan2(layer.bx - layer.ax, layer.ay - layer.by) * 180) / Math.PI;
-	return {
-		kind: "linear",
-		angle: (Math.round((degrees + 360) * 10) / 10) % 360,
-		stops,
-	};
-}
-
 export function strokeOf(layer: LineLayer): StrokePath[] {
 	const { ax, ay, bx, by, cx, cy } = layer;
 	return strokePaths(

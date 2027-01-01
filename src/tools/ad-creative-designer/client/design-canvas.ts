@@ -1,13 +1,22 @@
 import type {
 	DesignImage,
+	Gradient,
 	GradientLayer,
+	GradientStop,
 	Layer,
 	LineLayer,
 	RiveLayer,
 	TextLayer,
 } from "./api.js";
 import { find, shadow } from "./element.js";
-import { activeStop, addStop, pickStop, toPosition } from "./gradient.js";
+import {
+	activeStop,
+	addStop,
+	gradientOn,
+	pickStop,
+	removeStop,
+	toPosition,
+} from "./gradient.js";
 import { type End, lineOf, moveEnd, type Point } from "./gradient-line.js";
 import { controlOf, placeLine, pointsOf } from "./line-stroke.js";
 import {
@@ -72,13 +81,32 @@ const ends = [
 function handlesOf(layer: Layer) {
 	if (layer.kind === "line") return [];
 	if (layer.kind === "text") return sides;
-	if (layer.kind === "gradient" || layer.kind === "rive")
+	if (layer.kind === "icon") return corners;
+	if (
+		layer.kind === "gradient" ||
+		layer.kind === "rive" ||
+		layer.kind === "box"
+	)
 		return [...corners, ...sides, ...ends];
 	return [
 		...(layer.fullWidth || layer.fullHeight ? [] : corners),
 		...(layer.fullWidth ? [] : sides),
 		...(layer.fullHeight ? [] : ends),
 	];
+}
+
+const canTurn = (
+	layer: Layer,
+): layer is Exclude<Layer, GradientLayer | LineLayer> =>
+	layer.kind !== "gradient" && layer.kind !== "line";
+
+const turnArrow = "M5 17A12 12 0 0 1 17 5M13 1l4 4-4 4M1 13l4 4 4-4";
+
+function turnCursor(degrees: number): string {
+	const arrow = (color: string, width: number) =>
+		`<path d="${turnArrow}" stroke="${color}" stroke-width="${width}"/>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${degrees} 12 12) translate(2 2)" fill="none" stroke-linecap="round" stroke-linejoin="round">${arrow("#ffffff", 5)}${arrow("#000000", 2)}</g></svg>`;
+	return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, grab`;
 }
 
 function rotate({ x, y }: Point, degrees: number): Point {
@@ -92,11 +120,29 @@ function rotate({ x, y }: Point, degrees: number): Point {
 const pinDistance = 30;
 const tipClearance = 18;
 
-function axisOf(layer: GradientLayer) {
-	const { start, end } = lineOf(layer.gradient, layer);
+type Shaded = {
+	gradient: Gradient;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	rotation: number;
+};
+
+function unturned({ x, y, width, height, rotation }: Shaded, point: Point) {
+	const center = { x: x + width / 2, y: y + height / 2 };
+	const turned = rotate(
+		{ x: point.x - center.x, y: point.y - center.y },
+		-rotation,
+	);
+	return { x: center.x + turned.x, y: center.y + turned.y };
+}
+
+function axisOf(box: Shaded) {
+	const { start, end } = lineOf(box.gradient, box);
 	const length = Math.hypot(end.x - start.x, end.y - start.y);
 	return {
-		start: { x: layer.x + start.x, y: layer.y + start.y },
+		start: { x: box.x + start.x, y: box.y + start.y },
 		direction: {
 			x: (end.x - start.x) / length,
 			y: (end.y - start.y) / length,
@@ -129,6 +175,7 @@ export class DesignCanvas extends HTMLElement {
 	});
 	#scale = 1;
 	#painting = false;
+	#lineClick: { stop: GradientStop; at: number; x: number } | undefined;
 	#outside = (event: PointerEvent): void => {
 		if (this.#inText(event.composedPath()[0])) return;
 		if (
@@ -317,6 +364,9 @@ export class DesignCanvas extends HTMLElement {
 					if (layer.kind === "line")
 						return selection.size === 1 ? this.#lineSelection(layer) : [];
 					const { width, height } = this.#sizeOf(layer);
+					const shaded = this.#isTypedIn(layer)
+						? undefined
+						: this.#shaded(layer);
 					const box = document.createElement("div");
 					Object.assign(box.style, {
 						left: `${layer.x}px`,
@@ -332,15 +382,29 @@ export class DesignCanvas extends HTMLElement {
 							handle.dataset.end = String(end);
 							handle.style.left = `${(side + 1) * 50}%`;
 							handle.style.top = `${(end + 1) * 50}%`;
-							if (this.#isUnderTip(layer, width, height, side, end))
+							if (shaded && this.#isUnderTip(shaded, side, end))
 								handle.style.margin = `calc(${end * tipClearance}px / var(--scale)) 0 0 calc(${side * tipClearance}px / var(--scale))`;
 							box.append(handle);
 						}
-						if (layer.kind === "gradient") box.append(...this.#guide(layer));
+						if (canTurn(layer)) box.append(...this.#turners(layer));
+						if (shaded) box.append(...this.#guide(shaded));
 					}
 					return [box];
 				}),
 		);
+	}
+
+	#turners(layer: Layer): HTMLElement[] {
+		return corners.map(([side, end]) => {
+			const turner = document.createElement("span");
+			turner.dataset.turn = "";
+			turner.style.left = `${(side + 1) * 50}%`;
+			turner.style.top = `${(end + 1) * 50}%`;
+			turner.style.translate = `${(side - 1) * 50}% ${(end - 1) * 50}%`;
+			const quarter = side < 0 ? (end < 0 ? 0 : 270) : end < 0 ? 90 : 180;
+			turner.style.cursor = turnCursor(quarter + rotationOf(layer));
+			return turner;
+		});
 	}
 
 	#lineSelection(layer: LineLayer): HTMLElement[] {
@@ -381,15 +445,30 @@ export class DesignCanvas extends HTMLElement {
 		];
 	}
 
-	#isUnderTip(
-		layer: Layer,
-		width: number,
-		height: number,
-		side: number,
-		end: number,
-	): boolean {
-		if (layer.kind !== "gradient") return false;
-		const { start, end: finish } = lineOf(layer.gradient, layer);
+	#shaded(layer: Layer | undefined): Shaded | undefined {
+		const gradient = gradientOn(layer);
+		if (!layer || !gradient) return;
+		const { height } = this.#sizeOf(layer);
+		return {
+			gradient,
+			x: layer.x,
+			y: topOf(layer, height),
+			width: layer.width,
+			height,
+			rotation: rotationOf(layer),
+		};
+	}
+
+	#isTypedIn(layer: Layer): boolean {
+		const host = this.#editingHost();
+		return (
+			host?.closest<HTMLElement>("[data-layer]")?.dataset.layer === layer.id
+		);
+	}
+
+	#isUnderTip(box: Shaded, side: number, end: number): boolean {
+		const { width, height } = box;
+		const { start, end: finish } = lineOf(box.gradient, box);
 		const x = ((side + 1) * width) / 2;
 		const y = ((end + 1) * height) / 2;
 		return [start, finish].some(
@@ -397,10 +476,10 @@ export class DesignCanvas extends HTMLElement {
 		);
 	}
 
-	#guide(layer: GradientLayer): HTMLElement[] {
-		const { gradient } = layer;
-		const { start, direction, length } = axisOf(layer);
-		const origin = { x: start.x - layer.x, y: start.y - layer.y };
+	#guide(box: Shaded): HTMLElement[] {
+		const { gradient } = box;
+		const { start, direction, length } = axisOf(box);
+		const origin = { x: start.x - box.x, y: start.y - box.y };
 		const at = (share: number, away: number): Point => ({
 			x:
 				origin.x +
@@ -441,14 +520,21 @@ export class DesignCanvas extends HTMLElement {
 	#pressGuide(event: PointerEvent, target: HTMLElement): boolean {
 		const { image, selection } = this.#view!;
 		const layer = image.layers.find(({ id }) => selection.has(id));
-		if (layer?.kind !== "gradient") return false;
-		const { gradient } = layer;
+		const box = this.#shaded(layer);
+		if (!box) return false;
+		const { gradient } = box;
 		const from = this.#point(event);
-		const { start, direction, length } = axisOf(layer);
-		const along = (point: Point) =>
-			(((point.x - start.x) * direction.x + (point.y - start.y) * direction.y) /
-				length) *
-			100;
+		const grip = unturned(box, from);
+		const { start, direction, length } = axisOf(box);
+		const along = (at: Point) => {
+			const point = unturned(box, at);
+			return (
+				(((point.x - start.x) * direction.x +
+					(point.y - start.y) * direction.y) /
+					length) *
+				100
+			);
+		};
 		const edited = () => this.dispatchEvent(new CustomEvent("edit"));
 		const stop = gradient.stops[Number(target.dataset.stop ?? -1)];
 		if (stop) {
@@ -462,18 +548,34 @@ export class DesignCanvas extends HTMLElement {
 		}
 		const tip = target.dataset.tip as End | undefined;
 		if (tip) {
-			const held = lineOf(gradient, layer)[tip];
-			this.#track(event, (point) =>
-				moveEnd(gradient, layer, tip, {
-					x: held.x + point.x - from.x,
-					y: held.y + point.y - from.y,
-				}),
-			);
+			const held = lineOf(gradient, box)[tip];
+			this.#track(event, (at) => {
+				const point = unturned(box, at);
+				moveEnd(gradient, box, tip, {
+					x: held.x + point.x - grip.x,
+					y: held.y + point.y - grip.y,
+				});
+			});
 			return true;
 		}
 		if (target.dataset.line === undefined) return false;
 		this.#track(event, this.#move(from), () => {
-			addStop(gradient, along(from));
+			const first = this.#lineClick;
+			this.#lineClick = undefined;
+			if (
+				layer?.kind === "text" &&
+				first &&
+				gradient.stops.includes(first.stop) &&
+				event.timeStamp - first.at < 500 &&
+				Math.abs(event.clientX - first.x) < 5
+			) {
+				removeStop(gradient, first.stop);
+				edited();
+				this.#open(layer, event.clientX, event.clientY);
+				return;
+			}
+			const stop = addStop(gradient, along(from));
+			this.#lineClick = { stop, at: event.timeStamp, x: event.clientX };
 			edited();
 		});
 		return true;
@@ -569,6 +671,7 @@ export class DesignCanvas extends HTMLElement {
 		host.contentEditable = "true";
 		host.spellcheck = false;
 		host.style.caretColor = layer.color;
+		this.#drawSelection();
 		const root = host.getRootNode();
 		const position =
 			root instanceof ShadowRoot
@@ -602,6 +705,7 @@ export class DesignCanvas extends HTMLElement {
 		const caret = readCaret(host);
 		const at = caret ? Math.min(caret.anchor, caret.focus) : 0;
 		host.removeAttribute("contenteditable");
+		this.#drawSelection();
 		if (caret) {
 			document.getSelection()?.removeAllRanges();
 			const root = host.getRootNode();
@@ -749,6 +853,12 @@ export class DesignCanvas extends HTMLElement {
 			if (layer?.kind === "line") this.#bend(event, layer, held);
 			return;
 		}
+		if (target.dataset.turn !== undefined) {
+			const layer = image.layers.find(({ id }) => selection.has(id));
+			if (layer && canTurn(layer))
+				this.#turn(event, layer, target.style.cursor);
+			return;
+		}
 		if (target.dataset.side) {
 			const layer = image.layers.find(({ id }) => selection.has(id));
 			if (layer)
@@ -829,6 +939,32 @@ export class DesignCanvas extends HTMLElement {
 		});
 	}
 
+	#turn(
+		event: PointerEvent,
+		layer: Exclude<Layer, GradientLayer | LineLayer>,
+		cursor: string,
+	): void {
+		const { rotation } = layer;
+		const { height } = this.#sizeOf(layer);
+		const center = {
+			x: layer.x + layer.width / 2,
+			y: topOf(layer, height) + height / 2,
+		};
+		const angleOf = ({ x, y }: Point) =>
+			(Math.atan2(y - center.y, x - center.x) * 180) / Math.PI;
+		const from = angleOf(this.#point(event));
+		this.style.cursor = cursor;
+		this.addEventListener(
+			"lostpointercapture",
+			() => this.style.removeProperty("cursor"),
+			{ once: true },
+		);
+		this.#track(event, (point) => {
+			const turned = Math.round(rotation + angleOf(point) - from);
+			layer.rotation = ((((turned + 180) % 360) + 360) % 360) - 180;
+		});
+	}
+
 	#move(from: Point): (point: Point) => void {
 		const { image, selection } = this.#view ?? {};
 		const moving = (image?.layers ?? [])
@@ -866,13 +1002,19 @@ export class DesignCanvas extends HTMLElement {
 				{ x: point.x - from.x, y: point.y - from.y },
 				-rotation,
 			);
-			if ((layer.kind === "image" || layer.kind === "rive") && side && end) {
+			if (
+				(layer.kind === "image" ||
+					layer.kind === "rive" ||
+					layer.kind === "icon") &&
+				side &&
+				end
+			) {
 				const factor =
 					1 +
 					(drag.x * side * width + drag.y * end * height) /
 						(width ** 2 + height ** 2);
 				layer.width = Math.max(minimumSize, width * factor);
-				if (layer.kind === "rive" || layer.height)
+				if (layer.kind === "rive" || (layer.kind === "image" && layer.height))
 					layer.height = (layer.width * height) / width;
 			} else {
 				const growth = layer.lockCenterX ? 2 : 1;
@@ -880,6 +1022,7 @@ export class DesignCanvas extends HTMLElement {
 			}
 			if (
 				layer.kind === "gradient" ||
+				layer.kind === "box" ||
 				(layer.kind === "image" && !end !== !side) ||
 				(layer.kind === "rive" && !side && !!end)
 			) {

@@ -9,6 +9,10 @@
 	font-size: 0.9rem;
 }
 
+:host([aria-busy="true"]) {
+	cursor: progress;
+}
+
 :host([data-hide-left]) {
 	--left: 0rem;
 

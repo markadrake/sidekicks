@@ -2,8 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { database } from "../../server/database.ts";
 import { type HandlersFor, HttpError } from "../../server/tool.ts";
 import { getFont, listFonts } from "./fonts.ts";
-import { generate, placeholdersOf } from "./generate.ts";
+import { creativesOf, generate, placeholdersOf } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
+import { iconSvg, searchIcons } from "./icons.ts";
 import { getPalette, savePalette } from "./palette.ts";
 import { getTypeStyles, saveTypeStyles } from "./type-styles.ts";
 
@@ -54,7 +55,11 @@ const removeUnusedImages = database.prepare(`
 	)
 `);
 
-function checkContent({ platform, ratio, images }: Content): void {
+async function checkContent({
+	platform,
+	ratio,
+	images,
+}: Content): Promise<void> {
 	const ratios = [ratio, ...images.map((image) => image.ratio)];
 	if (platform === "x" && ratios.includes("1.91:1"))
 		throw new HttpError(400, "The 1.91:1 ratio is only for linkedin");
@@ -63,6 +68,12 @@ function checkContent({ platform, ratio, images }: Content): void {
 		if (new Set(layers.map((layer) => layer.id)).size !== layers.length)
 			throw new HttpError(400, "Layer ids must be unique within an image");
 		for (const layer of layers) {
+			if (layer.kind === "icon")
+				await iconSvg(layer).catch((cause: unknown) => {
+					throw cause instanceof HttpError
+						? new HttpError(400, cause.message)
+						: cause;
+				});
 			if (layer.kind !== "image" && layer.kind !== "rive") continue;
 			const id = layer.kind === "image" ? layer.imageId : layer.fileId;
 			const stored = selectImage.get(id);
@@ -116,14 +127,15 @@ export const handlers: HandlersFor<operations> = {
 				ratio,
 				savedAt: String(row.saved_at),
 				placeholders: placeholdersOf(images),
+				creatives: creativesOf(images),
 			};
 		}),
 	}),
 
 	getDesign: ({ id }) => readDesign(id),
 
-	saveDesign: ({ id, title, description, ...content }) => {
-		checkContent(content);
+	saveDesign: async ({ id, title, description, ...content }) => {
+		await checkContent(content);
 		const savedId = id ?? randomUUID();
 		const { changes } = (id ? updateDesign : insertDesign).run(
 			title,
@@ -160,6 +172,8 @@ export const handlers: HandlersFor<operations> = {
 	},
 
 	getImage: ({ id }) => readImage(id),
+	searchIcons,
+	getIcon: async (request) => ({ svg: await iconSvg(request) }),
 
 	getPalette,
 	savePalette,

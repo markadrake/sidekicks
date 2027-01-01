@@ -1,5 +1,7 @@
 import type {
+	BoxLayer,
 	GradientLayer,
+	IconLayer,
 	ImageLayer,
 	Layer,
 	LineLayer,
@@ -8,7 +10,9 @@ import type {
 	TypeStyle,
 } from "./api.js";
 import { button, find, icon, shadow } from "./element.js";
-import { newSeed, placeLine, pointsOf, withFill } from "./line-stroke.js";
+import { withFill } from "./gradient.js";
+import { angleOf } from "./gradient-line.js";
+import { newSeed, placeLine, pointsOf } from "./line-stroke.js";
 import type { FocalPoint } from "./focal-point.js";
 import "./focal-point.js";
 import type { FontBrowser } from "./font-browser.js";
@@ -39,6 +43,8 @@ const headings: Record<Layer["kind"], string> = {
 	rive: "Rive",
 	gradient: "Gradient",
 	line: "Line",
+	box: "Box",
+	icon: "Icon",
 };
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -80,6 +86,7 @@ export class LayerSettings extends HTMLElement {
 	#browser = find<FontBrowser>(this.#root, "font-browser");
 	heightOf: (layer: Layer) => number = () => 0;
 	sourceOf: (layer: ImageLayer) => string = () => "";
+	colorableOf: (layer: IconLayer) => boolean = () => false;
 	loadFont: (name: string) => Promise<boolean> = async () => false;
 	playingOf: (layer: RiveLayer) => boolean = () => false;
 	spanOf: (layer: RiveLayer) => { fps: number; frames: number } = () => ({
@@ -266,6 +273,28 @@ export class LayerSettings extends HTMLElement {
 						layer.size = value;
 					}),
 				() => this.#same((layer) => layer.size) === undefined,
+			),
+			this.#number(
+				"Max height",
+				{ min: 0 },
+				() => this.#same((layer) => layer.maxHeight ?? 0) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						if (value >= 1) layer.maxHeight = value;
+						else delete layer.maxHeight;
+					}),
+				() => this.#same((layer) => layer.maxHeight ?? 0) === undefined,
+			),
+			this.#number(
+				"Min size",
+				{ min: 0 },
+				() => this.#same((layer) => layer.minSize ?? 0) ?? 0,
+				(value) =>
+					this.#each((layer) => {
+						if (value >= 1) layer.minSize = value;
+						else delete layer.minSize;
+					}),
+				() => this.#same((layer) => layer.minSize ?? 0) === undefined,
 			),
 			this.#number(
 				"Line height",
@@ -529,6 +558,17 @@ export class LayerSettings extends HTMLElement {
 						),
 			);
 		}
+		if (layer.kind === "box")
+			placement.push(
+				this.#number(
+					"Height",
+					{ min: 1 },
+					() => layer.height,
+					(value) => {
+						layer.height = value;
+					},
+				),
+			);
 		form.replaceChildren(
 			heading,
 			...this.#fields(layer, [group(...placement)]),
@@ -555,7 +595,42 @@ export class LayerSettings extends HTMLElement {
 				return [...placement, this.#gradient(layer)];
 			case "line":
 				return this.#lineFields(layer, placement);
+			case "box":
+				return this.#boxFields(layer, placement);
+			case "icon":
+				return [
+					this.#iconColor(layer),
+					...(layer.source === "lucide" ? [this.#strokeWidth(layer)] : []),
+					...placement,
+					this.#placeholder(layer),
+				];
 		}
+	}
+
+	#iconColor(layer: IconLayer): HTMLElement {
+		const label = this.#color(
+			"Color",
+			() => layer.color ?? "#000000",
+			(value) => {
+				layer.color = value;
+			},
+		);
+		this.#syncs.push(() => {
+			label.hidden = !this.colorableOf(layer);
+		});
+		return label;
+	}
+
+	#strokeWidth(layer: IconLayer): HTMLElement {
+		return this.#number(
+			"Stroke width",
+			{ min: 0.5, max: 3 },
+			() => layer.strokeWidth ?? 2,
+			(value) => {
+				if (value === 2) delete layer.strokeWidth;
+				else layer.strokeWidth = value;
+			},
+		);
 	}
 
 	#refit(layer: LineLayer): void {
@@ -564,7 +639,7 @@ export class LayerSettings extends HTMLElement {
 	}
 
 	#lineFields(layer: LineLayer, placement: HTMLElement[]): HTMLElement[] {
-		const fill = this.#lineFill(layer);
+		const fill = this.#fillColors(layer);
 		return [
 			this.#select(
 				"Brush",
@@ -591,7 +666,11 @@ export class LayerSettings extends HTMLElement {
 				(value) => {
 					const kind = value as LineLayer["fill"]["kind"];
 					if (kind === layer.fill.kind) return;
-					layer.fill = withFill(layer, kind);
+					const along = angleOf({
+						start: { x: layer.ax, y: layer.ay },
+						end: { x: layer.bx, y: layer.by },
+					});
+					layer.fill = withFill(layer.fill, kind, along);
 					this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
 				},
 			),
@@ -622,22 +701,157 @@ export class LayerSettings extends HTMLElement {
 		];
 	}
 
-	#lineFill(layer: LineLayer): HTMLElement {
-		if (layer.fill.kind === "solid")
+	#fillColors(layer: LineLayer | BoxLayer): HTMLElement {
+		if (layer.fill?.kind === "solid")
 			return this.#color(
 				"Color",
-				() => (layer.fill.kind === "solid" ? layer.fill.color : "#1d2b36"),
+				() => (layer.fill?.kind === "solid" ? layer.fill.color : "#1d2b36"),
 				(value) => {
-					if (layer.fill.kind === "solid") layer.fill.color = value;
+					if (layer.fill?.kind === "solid") layer.fill.color = value;
 				},
 			);
 		const editor = document.createElement("gradient-editor") as GradientEditor;
 		editor.addEventListener("edit", () => this.#edited());
 		this.#syncs.push(() => {
-			if (layer.fill.kind === "solid") return;
+			if (!layer.fill || layer.fill.kind === "solid") return;
 			editor.show(layer.fill, layer);
 		});
 		return editor;
+	}
+
+	#boxFields(layer: BoxLayer, placement: HTMLElement[]): HTMLElement[] {
+		return [
+			this.#select(
+				"Fill",
+				[
+					["none", "None"],
+					["solid", "Solid"],
+					["linear", "Linear gradient"],
+					["radial", "Radial gradient"],
+				],
+				() => layer.fill?.kind ?? "none",
+				(value) => {
+					const kind = value as NonNullable<BoxLayer["fill"]>["kind"] | "none";
+					if (kind === (layer.fill?.kind ?? "none")) return;
+					if (kind === "none") delete layer.fill;
+					else layer.fill = withFill(layer.fill, kind, 135);
+					this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
+				},
+			),
+			...(layer.fill ? [this.#fillColors(layer)] : []),
+			this.#toggle(
+				"Stroke",
+				() => Boolean(layer.stroke),
+				() => {
+					if (layer.stroke) delete layer.stroke;
+					else layer.stroke = { color: "#1d2b36", width: 4 };
+					this.#edited();
+				},
+			),
+			this.#strokeFields(layer),
+			...this.#effects(layer),
+			...placement,
+		];
+	}
+
+	#strokeFields(layer: BoxLayer): HTMLElement {
+		const fields = group(
+			this.#color(
+				"Stroke color",
+				() => layer.stroke?.color ?? "#1d2b36",
+				(value) => {
+					if (layer.stroke) layer.stroke.color = value;
+				},
+			),
+			this.#number(
+				"Stroke width",
+				{ min: 1 },
+				() => layer.stroke?.width ?? 4,
+				(value) => {
+					if (layer.stroke) layer.stroke.width = value;
+				},
+			),
+		);
+		this.#syncs.push(() => {
+			fields.hidden = !layer.stroke;
+		});
+		return fields;
+	}
+
+	#effects(layer: ImageLayer | BoxLayer): HTMLElement[] {
+		return [
+			this.#number(
+				"Corner radius",
+				{ min: 0 },
+				() => layer.radius ?? 0,
+				(value) => {
+					if (value) layer.radius = value;
+					else delete layer.radius;
+				},
+			),
+			this.#number(
+				"Opacity %",
+				{ min: 0, max: 100 },
+				() => (layer.opacity ?? 1) * 100,
+				(value) => {
+					if (value < 100) layer.opacity = value / 100;
+					else delete layer.opacity;
+				},
+			),
+			this.#toggle(
+				"Shadow",
+				() => Boolean(layer.shadow),
+				() => {
+					if (layer.shadow) delete layer.shadow;
+					else
+						layer.shadow = {
+							x: 0,
+							y: 12,
+							blur: 32,
+							color: "#000000",
+							opacity: 0.3,
+						};
+					this.#edited();
+				},
+			),
+			this.#shadowFields(layer),
+		];
+	}
+
+	#shadowFields(layer: ImageLayer | BoxLayer): HTMLElement {
+		const number = (text: string, key: "x" | "y" | "blur", range: Attributes) =>
+			this.#number(
+				text,
+				range,
+				() => layer.shadow?.[key] ?? 0,
+				(value) => {
+					if (layer.shadow) layer.shadow[key] = value;
+				},
+			);
+		const fields = group(
+			number("Shadow X", "x", {}),
+			number("Shadow Y", "y", {}),
+			number("Shadow blur", "blur", { min: 0 }),
+			this.#number(
+				"Shadow opacity %",
+				{ min: 0, max: 100 },
+				() => (layer.shadow?.opacity ?? 0) * 100,
+				(value) => {
+					if (layer.shadow) layer.shadow.opacity = value / 100;
+				},
+			),
+			this.#color(
+				"Shadow color",
+				() => layer.shadow?.color ?? "#000000",
+				(value) => {
+					if (layer.shadow) layer.shadow.color = value;
+				},
+			),
+		);
+		this.#syncs.push(() => {
+			fields.hidden = !layer.shadow;
+		});
+		return fields;
 	}
 
 	#textFields(layer: TextLayer, placement: HTMLElement[]): HTMLElement[] {
@@ -687,6 +901,24 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 			this.#number(
+				"Max height",
+				{ min: 0 },
+				() => layer.maxHeight ?? 0,
+				(value) => {
+					if (value >= 1) layer.maxHeight = value;
+					else delete layer.maxHeight;
+				},
+			),
+			this.#number(
+				"Min size",
+				{ min: 0 },
+				() => layer.minSize ?? 0,
+				(value) => {
+					if (value >= 1) layer.minSize = value;
+					else delete layer.minSize;
+				},
+			),
+			this.#number(
 				"Line height",
 				{ min: 0.1 },
 				() => layer.lineHeight,
@@ -701,13 +933,7 @@ export class LayerSettings extends HTMLElement {
 					else delete layer.letterSpacing;
 				},
 			),
-			this.#color(
-				"Color",
-				() => layer.color,
-				(value) => {
-					layer.color = value;
-				},
-			),
+			...this.#textColor(layer),
 			this.#textAlign(
 				() => layer.align,
 				(value) => {
@@ -733,6 +959,51 @@ export class LayerSettings extends HTMLElement {
 			this.#fadeFields(layer),
 			this.#placeholder(layer),
 		];
+	}
+
+	#textColor(layer: TextLayer): HTMLElement[] {
+		const select = this.#select(
+			"Fill",
+			[
+				["solid", "Solid"],
+				["linear", "Linear gradient"],
+				["radial", "Radial gradient"],
+			],
+			() => layer.fill?.kind ?? "solid",
+			(value) => {
+				const kind = value as LineLayer["fill"]["kind"];
+				if (kind === (layer.fill?.kind ?? "solid")) return;
+				const next = withFill(
+					layer.fill ?? { kind: "solid", color: layer.color },
+					kind,
+					135,
+				);
+				if (next.kind === "solid") delete layer.fill;
+				else layer.fill = next;
+				this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
+			},
+		);
+		if (!layer.fill)
+			return [
+				select,
+				this.#color(
+					"Color",
+					() => layer.color,
+					(value) => {
+						layer.color = value;
+					},
+				),
+			];
+		const editor = document.createElement("gradient-editor") as GradientEditor;
+		editor.addEventListener("edit", () => this.#edited());
+		this.#syncs.push(() => {
+			if (!layer.fill) return;
+			editor.show(layer.fill, {
+				width: layer.width,
+				height: this.heightOf(layer),
+			});
+		});
+		return [select, editor];
 	}
 
 	#fadeFields(layer: TextLayer): HTMLElement {
@@ -851,6 +1122,7 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 			this.#focalPoint(layer),
+			...this.#effects(layer),
 			...placement,
 			this.#position(
 				"Height",
@@ -1034,7 +1306,7 @@ export class LayerSettings extends HTMLElement {
 		);
 	}
 
-	#placeholder(layer: TextLayer | ImageLayer): HTMLElement {
+	#placeholder(layer: TextLayer | ImageLayer | IconLayer): HTMLElement {
 		return this.#bind(
 			"Placeholder name",
 			document.createElement("input"),

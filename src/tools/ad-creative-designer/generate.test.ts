@@ -6,8 +6,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
+import {
+	Client,
+	StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { createApp } from "../../server/app.ts";
-import { findBrowser } from "./browser.ts";
+import { findBrowser, withBrowser } from "./browser.ts";
 import { placeholdersOf } from "./generate.ts";
 
 let server: Server;
@@ -238,5 +242,327 @@ test("a ratio the new platform lacks falls back to the design's ratio", {
 			[4096, 2304],
 			[4096, 2304],
 		],
+	);
+});
+
+const colorsAt = (png: Buffer, points: [x: number, y: number][]) =>
+	withBrowser((evaluate) =>
+		evaluate<number[][]>(`(async () => {
+			const picture = new Image();
+			picture.src = "data:image/png;base64,${png.toString("base64")}";
+			await picture.decode();
+			const canvas = document.createElement("canvas");
+			canvas.width = picture.width;
+			canvas.height = picture.height;
+			const context = canvas.getContext("2d");
+			context.drawImage(picture, 0, 0);
+			return ${JSON.stringify(points)}.map(([x, y]) =>
+				[...context.getImageData(x * 2, y * 2, 1, 1).data.slice(0, 3)]);
+		})()`),
+	);
+
+test("boxes and image effects show in the finished image", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const { id: imageId } = (await call("images", picture("#ff0000"))).body;
+	const solid = (color: string) => ({ kind: "solid", color });
+	const at = (id: string, x: number, y: number, width: number) => ({
+		id,
+		x,
+		y,
+		width,
+		rotation: 0,
+	});
+	const drop = (y: number) => ({
+		x: 0,
+		y,
+		blur: 0,
+		color: "#000000",
+		opacity: 1,
+	});
+	const shot = { kind: "image", imageId, blur: 0 };
+	const layers = [
+		{
+			...at("card", 100, 100, 400),
+			kind: "box",
+			height: 300,
+			fill: solid("#f4b342"),
+			radius: 80,
+			stroke: { color: "#0b6e4f", width: 20 },
+		},
+		{ ...at("cover", 600, 100, 400), ...shot, height: 200, radius: 60 },
+		{
+			...at("contain", 100, 500, 300),
+			...shot,
+			height: 300,
+			fit: "contain",
+			radius: 40,
+			shadow: drop(30),
+		},
+		{
+			...at("faded", 600, 450, 200),
+			kind: "box",
+			height: 200,
+			fill: solid("#ffffff"),
+			opacity: 0.5,
+		},
+		{ ...at("ghost", 850, 450, 200), ...shot, opacity: 0.5 },
+		{
+			...at("lifted", 600, 750, 200),
+			kind: "box",
+			height: 100,
+			fill: solid("#ffffff"),
+			shadow: drop(40),
+		},
+		{
+			...at("blend", 100, 900, 400),
+			kind: "box",
+			height: 100,
+			fill: {
+				kind: "linear",
+				angle: 90,
+				stops: [
+					{ color: "#ff0000", opacity: 1, position: 0 },
+					{ color: "#0000ff", opacity: 1, position: 100 },
+				],
+			},
+		},
+	];
+	const { id } = (
+		await call("designs", {
+			title: "Boxes",
+			description: "",
+			platform: "linkedin",
+			ratio: "1:1",
+			images: [{ background: solid("#102040"), layers }],
+		})
+	).body;
+	const reply = await call("generate", { id, values: [] });
+	assert.equal(reply.status, 200, reply.body.error);
+	const background = [16, 32, 64];
+	const red = [255, 0, 0];
+	const black = [0, 0, 0];
+	const expected: [string, [number, number], number[]][] = [
+		["inside the fill", [300, 250], [244, 179, 66]],
+		["on the stroke", [110, 250], [11, 110, 79]],
+		["outside the rounded corner", [104, 104], background],
+		["a rounded image", [800, 200], red],
+		["the corner of a rounded image", [604, 104], background],
+		["a contained picture", [106, 650], red],
+		["the corner of a contained picture", [104, 579], background],
+		["the shadow of a contained picture", [250, 740], black],
+		["a faded box", [700, 550], [136, 144, 160]],
+		["a faded image", [950, 500], [136, 16, 32]],
+		["the shadow of a box", [700, 870], black],
+	];
+	const png = await readFile(reply.body.images[0].path);
+	const colors = await colorsAt(png, [
+		...expected.map(([, point]) => point),
+		[110, 950],
+		[490, 950],
+	]);
+	for (const [index, [name, , color]] of expected.entries())
+		for (const [channel, value] of color.entries())
+			assert.ok(
+				Math.abs((colors[index]?.[channel] ?? -99) - value) <= 2,
+				`${name}: ${colors[index]} is not ${color}`,
+			);
+	const [left, right] = colors.slice(-2);
+	assert.ok(
+		(left?.[0] ?? 0) > 240 && (right?.[2] ?? 0) > 240,
+		`${left} ${right}`,
+	);
+});
+
+test("the finished files come back only when asked for", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const { id } = await save();
+	const client = new Client({ name: "test", version: "0.1.0" });
+	await client.connect(
+		new StreamableHTTPClientTransport(new URL("/mcp", base)),
+	);
+	const sent = await call("generate", { id, values: [], includeData: true });
+	assert.equal(sent.body.images.length, 2);
+	for (const image of sent.body.images)
+		assert.ok(
+			Buffer.from(image.data, "base64").equals(await readFile(image.path)),
+			"the files differ",
+		);
+	const told = (await client.callTool({
+		name: "generateImages",
+		arguments: { id, values: [], includeData: true },
+	})) as {
+		content: {
+			type: string;
+			text?: string;
+			data?: string;
+			mimeType?: string;
+		}[];
+		structuredContent: { images: { path: string; mediaType: string }[] };
+	};
+	const [words, ...pictures] = told.content;
+	assert.deepEqual(JSON.parse(words?.text ?? ""), told.structuredContent);
+	assert.equal(pictures.length, 2);
+	for (const [index, image] of told.structuredContent.images.entries()) {
+		assert.equal(Object.hasOwn(image, "data"), false);
+		assert.equal(pictures[index]?.type, "image");
+		assert.equal(pictures[index]?.mimeType, image.mediaType);
+		assert.ok(
+			Buffer.from(pictures[index]?.data ?? "", "base64").equals(
+				await readFile(image.path),
+			),
+			"the files differ",
+		);
+	}
+	for (const request of [{}, { includeData: false }]) {
+		const reply = await call("generate", { id, values: [], ...request });
+		for (const image of reply.body.images)
+			assert.equal(Object.hasOwn(image, "data"), false);
+		const plain = await client.callTool({
+			name: "generateImages",
+			arguments: { id, values: [], ...request },
+		});
+		assert.equal((plain.content as unknown[]).length, 1);
+	}
+	const { id: imageId } = (await call("images", picture("#123456"))).body;
+	const kept = await client.callTool({
+		name: "getImage",
+		arguments: { id: imageId },
+	});
+	assert.equal((kept.content as unknown[]).length, 1);
+	assert.ok((kept.structuredContent as { data: string }).data.length > 0);
+	await client.close();
+});
+
+const long =
+	"A much longer replacement headline that keeps going until it needs many more lines than the template left room for";
+
+const inkOf = (png: Buffer) =>
+	withBrowser((evaluate) =>
+		evaluate<{ top: number; bottom: number }>(`(async () => {
+			const picture = new Image();
+			picture.src = "data:image/png;base64,${png.toString("base64")}";
+			await picture.decode();
+			const canvas = document.createElement("canvas");
+			canvas.width = picture.width;
+			canvas.height = picture.height;
+			const context = canvas.getContext("2d");
+			context.drawImage(picture, 0, 0);
+			const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+			const rows = [];
+			for (let at = 0; at < data.length; at += 4)
+				if ([16, 32, 64].some((value, channel) => Math.abs(data[at + channel] - value) > 24))
+					rows.push(Math.floor(at / 4 / canvas.width));
+			const scale = canvas.width / 1080;
+			return { top: rows[0] / scale, bottom: (rows.at(-1) + 1) / scale };
+		})()`),
+	);
+
+async function drawnWith(extra: object, replacement?: string) {
+	const layer = { ...text("a", "headline", "Hello"), y: 100, ...extra };
+	const { id } = (
+		await call("designs", {
+			title: "Fit",
+			description: "",
+			platform: "linkedin",
+			ratio: "1:1",
+			images: [
+				{ background: { kind: "solid", color: "#102040" }, layers: [layer] },
+			],
+		})
+	).body;
+	const values = replacement
+		? [{ placeholder: "headline", text: replacement }]
+		: [];
+	const reply = await call("generate", { id, values });
+	assert.equal(reply.status, 200, reply.body.error);
+	const { body } = await call("designs/get", { id });
+	assert.deepEqual(body.images[0].layers, [layer]);
+	return inkOf(await readFile(reply.body.images[0].path));
+}
+
+test("a long replacement text shrinks to stay within maxHeight", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const free = await drawnWith({}, long);
+	const limited = await drawnWith({ maxHeight: 240 }, long);
+	assert.ok(free.bottom > 340, `${free.bottom}`);
+	assert.ok(limited.bottom <= 340, `${limited.bottom}`);
+	assert.ok(limited.bottom > 280, `${limited.bottom}`);
+});
+
+test("text that fits within maxHeight keeps its size", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	assert.deepEqual(await drawnWith({ maxHeight: 600 }), await drawnWith({}));
+});
+
+test("text is not shrunk below minSize", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const limited = await drawnWith({ maxHeight: 100, minSize: 60 }, long);
+	assert.deepEqual(limited, await drawnWith({ size: 60 }, long));
+	assert.ok(limited.bottom > 200, `${limited.bottom}`);
+	assert.deepEqual(
+		await drawnWith({ maxHeight: 100 }, long),
+		await drawnWith({ size: 45 }, long),
+	);
+});
+
+test("growUp text with maxHeight keeps its bottom edge in place", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const layer = { y: 900, growUp: true, maxHeight: 240 };
+	const short = await drawnWith(layer);
+	const limited = await drawnWith(layer, long);
+	const free = await drawnWith({ y: 900, growUp: true }, long);
+	for (const { bottom } of [short, limited])
+		assert.ok(bottom > 860 && bottom <= 900, `${bottom}`);
+	assert.ok(limited.top >= 660, `${limited.top}`);
+	assert.ok(free.top < 660, `${free.top}`);
+});
+
+test("one creative can be created by its name", {
+	timeout: 60_000,
+}, async () => {
+	const { id } = await save();
+	const design = (await call("designs/get", { id })).body;
+	design.images[1].name = "Cover";
+	await call("designs", design);
+	const { designs } = await (
+		await fetch(`${base}/api/ad-creative-designer/designs`)
+	).json();
+	assert.deepEqual(
+		designs.find((found: { id: string }) => found.id === id).creatives,
+		[
+			{ name: "Creative 1", placeholders: ["headline", "photo"] },
+			{ name: "Cover", placeholders: ["headline"] },
+		],
+	);
+	const all = await call("generate", { id, values: [] });
+	assert.equal(all.body.images.length, 2);
+	for (const [creative, square, number] of [
+		["cover", true, 2],
+		["Creative 1", false, 1],
+	] as const) {
+		const one = await call("generate", { id, values: [], creative });
+		assert.equal(one.status, 200);
+		assert.equal(one.body.images.length, 1);
+		const [image] = one.body.images;
+		assert.equal(image.width === image.height, square);
+		assert.match(image.path, new RegExp(`-${number}-[0-9a-f]+\\.`));
+	}
+	const none = await call("generate", { id, values: [], creative: "Back" });
+	assert.equal(none.status, 400);
+	assert.equal(
+		none.body.error,
+		'The design has no creative named "Back". It has: Creative 1, Cover',
 	);
 });

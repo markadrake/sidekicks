@@ -19,7 +19,7 @@ ol {
 	grid-row: 2;
 	display: flex;
 	justify-content: safe center;
-	align-items: center;
+	align-items: safe center;
 	gap: var(--space-m);
 	overflow: auto;
 	padding: var(--space-m);

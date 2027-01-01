@@ -46,6 +46,14 @@ export const platforms: Record<Design["platform"], Platform> = {
 export const ratioOf = (design: Design, image: DesignImage) =>
 	image.ratio ?? design.ratio;
 
+export const longestEdge = Math.max(
+	...Object.values(platforms).flatMap((platform) =>
+		Object.values(platform.sizes).flatMap((size) =>
+			size ? [size.width, size.height] : [],
+		),
+	),
+);
+
 export function sizeOf(design: Design, image: DesignImage): Size {
 	const ratio = ratioOf(design, image);
 	const size = platforms[design.platform].sizes[ratio];
