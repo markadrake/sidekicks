@@ -18,6 +18,7 @@ export type Layer =
 	| IconLayer;
 export type PaletteColor = Schemas["PaletteColor"];
 export type TypeStyle = Schemas["TypeStyle"];
+export type Brand = Schemas["Brand"];
 export type GradientStop = Schemas["GradientStop"];
 export type Gradient = Schemas["LinearGradient"] | Schemas["RadialGradient"];
 export type DesignImage = Schemas["Image"];
@@ -46,6 +47,9 @@ export const api = {
 	getDesign: (id: string) => call<Schemas["Design"]>("designs/get", { id }),
 	saveDesign: (design: Design) => call<{ id: string }>("designs", design),
 	deleteDesign: (id: string) => call<{ id: string }>("designs/delete", { id }),
+	listBrands: () => call<Schemas["Brands"]>("brands"),
+	saveBrand: (brand: Schemas["BrandToSave"]) => call<Brand>("brands", brand),
+	deleteBrand: (id: string) => call<{ id: string }>("brands/delete", { id }),
 	getPalette: () => call<Schemas["Palette"]>("palette"),
 	savePalette: (colors: PaletteColor[]) =>
 		call<Schemas["Palette"]>("palette", { colors }),

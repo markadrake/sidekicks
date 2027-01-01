@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { database } from "../../server/database.ts";
 import { type HandlersFor, HttpError } from "../../server/tool.ts";
+import { deleteBrand, hasBrand, listBrands, saveBrand } from "./brands.ts";
 import { getFont, listFonts } from "./fonts.ts";
 import { creativesOf, generate, placeholdersOf } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
@@ -9,7 +10,10 @@ import { getPalette, savePalette } from "./palette.ts";
 import { getTypeStyles, saveTypeStyles } from "./type-styles.ts";
 
 type Schemas = components["schemas"];
-type Content = Pick<Schemas["Design"], "platform" | "ratio" | "images">;
+type Content = Pick<
+	Schemas["Design"],
+	"platform" | "ratio" | "images" | "brand" | "folder"
+>;
 
 database.exec(`
 	CREATE TABLE IF NOT EXISTS ad_creative_designer_designs (
@@ -52,14 +56,23 @@ const removeUnusedImages = database.prepare(`
 		SELECT node.atom
 		FROM ad_creative_designer_designs AS design, json_tree(design.content) AS node
 		WHERE node.key = 'imageId' OR node.key = 'fileId'
+	) AND id NOT IN (
+		SELECT logo FROM ad_creative_designer_brands WHERE logo IS NOT NULL
 	)
+`);
+const removeBrandFromDesigns = database.prepare(`
+	UPDATE ad_creative_designer_designs SET content = json_remove(content, '$.brand')
+	WHERE json_extract(content, '$.brand') = ?
 `);
 
 async function checkContent({
 	platform,
 	ratio,
 	images,
+	brand,
 }: Content): Promise<void> {
+	if (brand !== undefined && !hasBrand(brand))
+		throw new HttpError(400, `Brand ${brand} does not exist`);
 	const ratios = [ratio, ...images.map((image) => image.ratio)];
 	if (platform === "x" && ratios.includes("1.91:1"))
 		throw new HttpError(400, "The 1.91:1 ratio is only for linkedin");
@@ -104,6 +117,13 @@ function readDesign(id: string): Schemas["Design"] {
 	};
 }
 
+function checkLogo(logo: string): void {
+	const stored = selectImage.get(logo);
+	if (!stored) throw new HttpError(400, `Image ${logo} is not stored`);
+	if (stored.media_type === "application/rive")
+		throw new HttpError(400, "A logo cannot be a Rive file");
+}
+
 function readImage(id: string): Schemas["ImageFile"] {
 	const row = selectImage.get(id);
 	if (!row) throw new HttpError(404, "Image not found");
@@ -114,9 +134,12 @@ function readImage(id: string): Schemas["ImageFile"] {
 }
 
 export const handlers: HandlersFor<operations> = {
-	listDesigns: () => ({
-		designs: selectDesigns.all().map((row) => {
-			const { platform, ratio, images } = JSON.parse(
+	listDesigns: () => {
+		const names = new Map(
+			listBrands().brands.map(({ id, name }) => [id, name]),
+		);
+		const designs = selectDesigns.all().map((row) => {
+			const { platform, ratio, images, brand, folder } = JSON.parse(
 				String(row.content),
 			) as Content;
 			return {
@@ -128,14 +151,23 @@ export const handlers: HandlersFor<operations> = {
 				savedAt: String(row.saved_at),
 				placeholders: placeholdersOf(images),
 				creatives: creativesOf(images),
+				folder,
+				brand,
+				brandName: brand === undefined ? undefined : names.get(brand),
 			};
-		}),
-	}),
+		});
+		return { designs };
+	},
 
 	getDesign: ({ id }) => readDesign(id),
 
 	saveDesign: async ({ id, title, description, ...content }) => {
 		await checkContent(content);
+		if (content.folder !== undefined) {
+			content.folder = content.folder.trim();
+			if (!content.folder)
+				throw new HttpError(400, "A folder name cannot be blank");
+		}
 		const savedId = id ?? randomUUID();
 		const { changes } = (id ? updateDesign : insertDesign).run(
 			title,
@@ -175,6 +207,16 @@ export const handlers: HandlersFor<operations> = {
 	searchIcons,
 	getIcon: async (request) => ({ svg: await iconSvg(request) }),
 
+	listBrands,
+	saveBrand: (brand) => {
+		if (brand.logo !== undefined) checkLogo(brand.logo);
+		return saveBrand(brand);
+	},
+	deleteBrand: ({ id }) => {
+		deleteBrand(id);
+		removeBrandFromDesigns.run(id);
+		return { id };
+	},
 	getPalette,
 	savePalette,
 	getTypeStyles,

@@ -1,0 +1,85 @@
+:host {
+	position: fixed;
+	z-index: 2;
+}
+
+dialog[open] {
+	display: grid;
+}
+
+dialog {
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-s);
+	inline-size: min(44rem, calc(100vw - 2rem));
+	max-block-size: calc(100dvh - 2rem);
+	margin: auto;
+	padding: var(--space-m);
+	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+	border-radius: 0.6rem;
+	background: var(--colour-surface);
+	color: var(--colour-text);
+
+	&::backdrop {
+		background: rgb(0 0 0 / 45%);
+	}
+}
+
+header {
+	display: flex;
+	gap: var(--space-s);
+	align-items: center;
+
+	& h2 {
+		flex: 1;
+		margin: 0;
+	}
+}
+
+p:empty {
+	display: none;
+}
+
+ul {
+	display: grid;
+	gap: var(--space-s);
+}
+
+li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-s);
+	align-items: center;
+
+	& figure {
+		display: grid;
+		place-items: center;
+		inline-size: 5rem;
+		block-size: 3rem;
+		margin: 0;
+		border-radius: 0.3rem;
+		background: #b8b8b8;
+		font-size: 0.75rem;
+
+		& img {
+			max-inline-size: 100%;
+			max-block-size: 3rem;
+		}
+	}
+
+	& input {
+		flex: 1 1 10rem;
+	}
+}
+
+form {
+	display: flex;
+	gap: var(--space-s);
+
+	& input {
+		flex: 1;
+	}
+}
+
+[hidden] {
+	display: none;
+}

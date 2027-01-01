@@ -47,6 +47,13 @@ const headings: Record<Layer["kind"], string> = {
 	icon: "Icon",
 };
 
+type StyleSet = {
+	isBrand: boolean;
+	heading: HTMLHeadingElement;
+	empty: HTMLParagraphElement;
+	list: HTMLUListElement;
+};
+
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Attributes = {
 	type?: string;
@@ -103,8 +110,8 @@ export class LayerSettings extends HTMLElement {
 	#shown: Layer | undefined;
 	#sharedText = false;
 	#styles: TypeStyle[] = [];
-	#styleList: HTMLUListElement | undefined;
-	#styleEmpty: HTMLParagraphElement | undefined;
+	#brand: { name: string; typeStyles: TypeStyle[] } | undefined;
+	#styleSets: StyleSet[] = [];
 
 	constructor() {
 		super();
@@ -333,6 +340,18 @@ export class LayerSettings extends HTMLElement {
 			),
 			this.#typeStyles(),
 			group(...placement),
+			this.#toggle(
+				"Uppercase",
+				() => this.#texts().every((layer) => layer.uppercase),
+				() => {
+					const enable = !this.#texts().every((layer) => layer.uppercase);
+					this.#each((layer) => {
+						if (enable) layer.uppercase = true;
+						else delete layer.uppercase;
+					});
+					this.#edited();
+				},
+			),
 			this.#toggle(
 				"Grow upward",
 				() => this.#texts().every((layer) => layer.growUp),
@@ -780,15 +799,7 @@ export class LayerSettings extends HTMLElement {
 
 	#effects(layer: ImageLayer | BoxLayer): HTMLElement[] {
 		return [
-			this.#number(
-				"Corner radius",
-				{ min: 0 },
-				() => layer.radius ?? 0,
-				(value) => {
-					if (value) layer.radius = value;
-					else delete layer.radius;
-				},
-			),
+			...this.#corners(layer),
 			this.#number(
 				"Opacity %",
 				{ min: 0, max: 100 },
@@ -816,6 +827,51 @@ export class LayerSettings extends HTMLElement {
 			),
 			this.#shadowFields(layer),
 		];
+	}
+
+	#corners(layer: ImageLayer | BoxLayer): HTMLElement[] {
+		const all = this.#position(
+			"Corner radius",
+			() => Boolean(layer.radii),
+			() => layer.radius ?? 0,
+			(value) => {
+				if (value) layer.radius = value;
+				else delete layer.radius;
+			},
+			0,
+		);
+		const separate = this.#toggle(
+			"Separate corners",
+			() => Boolean(layer.radii),
+			() => {
+				if (layer.radii) delete layer.radii;
+				else layer.radii = Array<number>(4).fill(layer.radius ?? 0);
+				this.#edited();
+			},
+		);
+		const fields = group(
+			...(
+				[
+					["Top left", 0],
+					["Top right", 1],
+					["Bottom left", 3],
+					["Bottom right", 2],
+				] as const
+			).map(([text, at]) =>
+				this.#number(
+					text,
+					{ min: 0 },
+					() => layer.radii?.[at] ?? 0,
+					(value) => {
+						if (layer.radii) layer.radii[at] = value;
+					},
+				),
+			),
+		);
+		this.#syncs.push(() => {
+			fields.hidden = !layer.radii;
+		});
+		return [all, separate, fields];
 	}
 
 	#shadowFields(layer: ImageLayer | BoxLayer): HTMLElement {
@@ -942,6 +998,15 @@ export class LayerSettings extends HTMLElement {
 			),
 			this.#typeStyles(),
 			...placement,
+			this.#toggle(
+				"Uppercase",
+				() => Boolean(layer.uppercase),
+				() => {
+					if (layer.uppercase) delete layer.uppercase;
+					else layer.uppercase = true;
+					this.#edited();
+				},
+			),
 			this.#toggle(
 				"Grow upward",
 				() => Boolean(layer.growUp),
@@ -1172,6 +1237,26 @@ export class LayerSettings extends HTMLElement {
 		this.#renderStyles();
 	}
 
+	showBrand(brand?: { name: string; typeStyles: TypeStyle[] }): void {
+		this.#brand = brand;
+		this.#renderStyles();
+	}
+
+	#stylesOf(isBrand: boolean): TypeStyle[] {
+		return isBrand ? (this.#brand?.typeStyles ?? []) : this.#styles;
+	}
+
+	#changeStyles(isBrand: boolean, styles: TypeStyle[]): void {
+		if (!isBrand) this.#styles = styles;
+		else if (this.#brand) this.#brand = { ...this.#brand, typeStyles: styles };
+		this.#renderStyles();
+		this.dispatchEvent(
+			new CustomEvent(isBrand ? "brand-styles" : "type-styles", {
+				detail: styles,
+			}),
+		);
+	}
+
 	#currentStyle(): Omit<TypeStyle, "name"> | undefined {
 		const font = this.#same((layer) => layer.font);
 		const weight = this.#same((layer) => layer.weight);
@@ -1209,43 +1294,53 @@ export class LayerSettings extends HTMLElement {
 	}
 
 	#renderStyles(): void {
-		const list = this.#styleList;
-		const empty = this.#styleEmpty;
-		if (!list || !empty) return;
-		empty.hidden = this.#styles.length > 0;
-		list.replaceChildren(
-			...this.#styles.map((style, index) => {
-				const chip = document.createElement("span");
-				chip.style.background = style.color;
-				const name = document.createElement("span");
-				name.textContent = style.name;
-				const apply = button("", `Apply ${style.name}`, () =>
-					this.#applyStyle(style),
-				);
-				apply.append(chip, name);
-				const item = document.createElement("li");
-				item.append(
-					apply,
-					button("✕", `Remove ${style.name}`, () => {
-						this.#styles = this.#styles.filter((_, at) => at !== index);
-						this.#renderStyles();
-						this.dispatchEvent(
-							new CustomEvent("type-styles", { detail: this.#styles }),
-						);
-					}),
-				);
-				return item;
-			}),
-		);
+		for (const { isBrand, heading, empty, list } of this.#styleSets) {
+			const styles = this.#stylesOf(isBrand);
+			const isUsed = !isBrand || Boolean(this.#brand);
+			heading.textContent = isBrand ? (this.#brand?.name ?? "") : "Shared";
+			heading.hidden = !this.#brand;
+			empty.hidden = !isUsed || styles.length > 0;
+			list.hidden = !isUsed;
+			list.replaceChildren(
+				...styles.map((style, index) => {
+					const chip = document.createElement("span");
+					chip.style.background = style.color;
+					const name = document.createElement("span");
+					name.textContent = style.name;
+					const apply = button("", `Apply ${style.name}`, () =>
+						this.#applyStyle(style),
+					);
+					apply.append(chip, name);
+					const item = document.createElement("li");
+					item.append(
+						apply,
+						button("✕", `Remove ${style.name}`, () =>
+							this.#changeStyles(
+								isBrand,
+								this.#stylesOf(isBrand).filter((_, at) => at !== index),
+							),
+						),
+					);
+					return item;
+				}),
+			);
+		}
 	}
 
 	#typeStyles(): HTMLElement {
 		const section = document.createElement("section");
 		const heading = document.createElement("h3");
 		heading.textContent = "Type styles";
-		const empty = document.createElement("p");
-		empty.textContent = "No saved type styles yet.";
-		const list = document.createElement("ul");
+		this.#styleSets = [true, false].map((isBrand) => {
+			const empty = document.createElement("p");
+			empty.textContent = "No saved type styles yet.";
+			return {
+				isBrand,
+				heading: document.createElement("h4"),
+				empty,
+				list: document.createElement("ul"),
+			};
+		});
 		const name = document.createElement("input");
 		name.placeholder = "Name";
 		name.ariaLabel = "Type style name";
@@ -1255,11 +1350,11 @@ export class LayerSettings extends HTMLElement {
 			const style = this.#currentStyle();
 			if (!label || !style) return;
 			name.value = "";
-			this.#styles = [...this.#styles, { ...style, name: label }];
-			this.#renderStyles();
-			this.dispatchEvent(
-				new CustomEvent("type-styles", { detail: this.#styles }),
-			);
+			const isBrand = Boolean(this.#brand);
+			this.#changeStyles(isBrand, [
+				...this.#stylesOf(isBrand),
+				{ ...style, name: label },
+			]);
 		});
 		this.#syncs.push(() => {
 			const ready = this.#currentStyle() !== undefined;
@@ -1268,9 +1363,15 @@ export class LayerSettings extends HTMLElement {
 				? "Save the current type style"
 				: "Selected text uses different styles";
 		});
-		section.append(heading, empty, list, group(name, save));
-		this.#styleList = list;
-		this.#styleEmpty = empty;
+		section.append(
+			heading,
+			...this.#styleSets.flatMap(({ heading, empty, list }) => [
+				heading,
+				empty,
+				list,
+			]),
+			group(name, save),
+		);
 		this.#renderStyles();
 		return section;
 	}

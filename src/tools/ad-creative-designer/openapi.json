@@ -8,7 +8,7 @@
 		"/api/ad-creative-designer/designs": {
 			"get": {
 				"operationId": "listDesigns",
-				"summary": "List saved social media image designs, newest first, with the creatives each one holds. Every saved design can be used as a template.",
+				"summary": "List saved social media image designs, newest first, with the creatives each one holds and, where set, its folder, brand id and brand name, so designs can be grouped and filtered without getting each one. Every saved design can be used as a template.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -44,7 +44,7 @@
 			},
 			"post": {
 				"operationId": "saveDesign",
-				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
+				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. Set brand to the id of a brand from listBrands to tie the design to it, and folder to a short name to group it with other designs; a folder exists as long as a design names it. Saving replaces the whole design, so send brand and folder again or they are removed. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -310,7 +310,7 @@
 		"/api/ad-creative-designer/palette": {
 			"get": {
 				"operationId": "getPalette",
-				"summary": "Get the saved color palette",
+				"summary": "Get the shared color palette, which is available in every design. A brand's own colors are not part of it; get them with listBrands.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -336,7 +336,7 @@
 			},
 			"post": {
 				"operationId": "savePalette",
-				"summary": "Replace the saved color palette",
+				"summary": "Replace the whole shared color palette, which is available in every design. Colors left out are removed, so send every color to keep. To save one brand's colors use saveBrand, which never touches the shared palette or another brand.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -374,7 +374,7 @@
 		"/api/ad-creative-designer/type-styles": {
 			"get": {
 				"operationId": "getTypeStyles",
-				"summary": "Get the saved type styles",
+				"summary": "Get the shared type styles, which are available in every design. A brand's own type styles are not part of them; get them with listBrands.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -400,7 +400,7 @@
 			},
 			"post": {
 				"operationId": "saveTypeStyles",
-				"summary": "Replace the saved type styles",
+				"summary": "Replace all shared type styles, which are available in every design. Styles left out are removed, so send every style to keep. To save one brand's type styles use saveBrand, which never touches the shared styles or another brand.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -418,6 +418,108 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/TypeStyles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/brands": {
+			"get": {
+				"operationId": "listBrands",
+				"summary": "List the brands with all of their colors, type styles and logo, in name order. A design that names a brand uses that brand's colors and type styles as well as the shared ones from getPalette and getTypeStyles.",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Brands"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "saveBrand",
+				"summary": "Save one brand: its name, colors, type styles and logo. Leave out id to add a brand. Give the id of a saved brand to replace all of it, so get it with listBrands first and send everything to keep. Other brands, the shared palette and the shared type styles are never changed. Names must be unique, without regard to case. To add the logo to a design, save an image layer with the logo as its imageId.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BrandToSave"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Brand"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/brands/delete": {
+			"post": {
+				"operationId": "deleteBrand",
+				"summary": "Permanently delete a brand with its colors and type styles. Its designs are kept and have no brand afterwards.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BrandId"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BrandId"
 								}
 							}
 						}
@@ -594,6 +696,10 @@
 					},
 					"text": {
 						"type": "string"
+					},
+					"uppercase": {
+						"type": "boolean",
+						"description": "Draws the text in capitals on the canvas, in images and in videos. text is stored as given, including the text generateImages puts in a placeholder, and parts count characters in that stored text. Some characters are longer in capitals, such as ß, drawn as SS. Off when left out."
 					},
 					"font": {
 						"type": "string",
@@ -804,6 +910,16 @@
 						"minimum": 0,
 						"description": "Rounds the corners of the picture, in canvas units. More than half the short side makes a pill. 0 when left out."
 					},
+					"radii": {
+						"type": "array",
+						"minItems": 4,
+						"maxItems": 4,
+						"items": {
+							"type": "number",
+							"minimum": 0
+						},
+						"description": "Rounds each corner of the picture on its own: four numbers in canvas units, in the order top left, top right, bottom right, bottom left, such as [120, 120, 0, 0] for rounded top corners. 0 is a square corner. Used instead of radius, which is then ignored. When two corners on one side add up to more than that side, all four are scaled down together until they fit."
+					},
 					"opacity": {
 						"type": "number",
 						"minimum": 0,
@@ -994,6 +1110,18 @@
 					"creatives"
 				],
 				"properties": {
+					"folder": {
+						"type": "string",
+						"description": "Folder the design is in, if any"
+					},
+					"brand": {
+						"type": "string",
+						"description": "Id of the design's brand, if any"
+					},
+					"brandName": {
+						"type": "string",
+						"description": "Name of the design's brand, if any"
+					},
 					"id": {
 						"type": "string",
 						"description": "Design id"
@@ -1080,6 +1208,16 @@
 					"images"
 				],
 				"properties": {
+					"brand": {
+						"type": "string",
+						"description": "Id of the brand the design belongs to, from listBrands. Left out for no brand.",
+						"minLength": 1
+					},
+					"folder": {
+						"type": "string",
+						"description": "Short name of the folder the design is in, as plain text. Designs with the same name share a folder. Left out for no folder.",
+						"minLength": 1
+					},
 					"id": {
 						"type": "string",
 						"description": "Design id"
@@ -1118,6 +1256,16 @@
 				"additionalProperties": false,
 				"required": ["title", "description", "platform", "ratio", "images"],
 				"properties": {
+					"brand": {
+						"type": "string",
+						"description": "Id of the brand the design belongs to, from listBrands. Left out for no brand.",
+						"minLength": 1
+					},
+					"folder": {
+						"type": "string",
+						"description": "Short name of the folder the design is in, as plain text. Designs with the same name share a folder. Left out for no folder.",
+						"minLength": 1
+					},
 					"id": {
 						"type": "string",
 						"description": "Leave out to save a new design. Give the id of a saved design to replace it."
@@ -1513,6 +1661,100 @@
 				},
 				"description": "Runs outward from its center; by default to the edge of the ellipse"
 			},
+			"Brand": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "name", "colors", "typeStyles"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Brand id"
+					},
+					"name": {
+						"type": "string",
+						"description": "Unique among brands, without regard to case",
+						"minLength": 1
+					},
+					"colors": {
+						"type": "array",
+						"description": "The brand's own colors, in order",
+						"items": {
+							"$ref": "#/components/schemas/PaletteColor"
+						}
+					},
+					"typeStyles": {
+						"type": "array",
+						"description": "The brand's own type styles, in order",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					},
+					"logo": {
+						"type": "string",
+						"description": "Image id of the logo, as returned by uploadImage. Left out for no logo.",
+						"pattern": "^[0-9a-f]{64}$"
+					}
+				}
+			},
+			"BrandToSave": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "colors", "typeStyles"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Leave out to add a new brand. Give the id of a saved brand to replace it."
+					},
+					"name": {
+						"type": "string",
+						"description": "Unique among brands, without regard to case",
+						"minLength": 1
+					},
+					"colors": {
+						"type": "array",
+						"description": "The brand's own colors, in order",
+						"items": {
+							"$ref": "#/components/schemas/PaletteColor"
+						}
+					},
+					"typeStyles": {
+						"type": "array",
+						"description": "The brand's own type styles, in order",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					},
+					"logo": {
+						"type": "string",
+						"description": "Image id of the logo, as returned by uploadImage. Left out for no logo.",
+						"pattern": "^[0-9a-f]{64}$"
+					}
+				}
+			},
+			"BrandId": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Brand id"
+					}
+				}
+			},
+			"Brands": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["brands"],
+				"properties": {
+					"brands": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Brand"
+						}
+					}
+				}
+			},
 			"TypeStyles": {
 				"type": "object",
 				"additionalProperties": false,
@@ -1529,7 +1771,7 @@
 			"TypeStyle": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "A named look for text, shared by every design. It does not include the words, the box, or a fade.",
+				"description": "A named look for text, either shared by every design or belonging to one brand. It does not include the words, the box, or a fade.",
 				"required": [
 					"name",
 					"font",
@@ -1961,6 +2203,16 @@
 						"type": "number",
 						"minimum": 0,
 						"description": "Corner radius in canvas units. More than half the short side makes a pill. 0 when left out."
+					},
+					"radii": {
+						"type": "array",
+						"minItems": 4,
+						"maxItems": 4,
+						"items": {
+							"type": "number",
+							"minimum": 0
+						},
+						"description": "Rounds each corner of the box on its own: four numbers in canvas units, in the order top left, top right, bottom right, bottom left, such as [120, 120, 0, 0] for rounded top corners. 0 is a square corner. Used instead of radius, which is then ignored. When two corners on one side add up to more than that side, all four are scaled down together until they fit."
 					},
 					"stroke": {
 						"type": "object",

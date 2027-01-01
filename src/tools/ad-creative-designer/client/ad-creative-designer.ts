@@ -3,6 +3,7 @@ import { newSeed, placeLine } from "./line-stroke.js";
 import "./add-menu.js";
 import {
 	api,
+	type Brand,
 	type Design,
 	type DesignImage,
 	type Gradient,
@@ -28,7 +29,16 @@ import { svgFile } from "./svg-file.js";
 import { findColors } from "./found-colors.js";
 import type { CreativeBoard } from "./creative-board.js";
 import "./creative-board.js";
+import type { BrandManager } from "./brand-manager.js";
+import "./brand-manager.js";
 import { find, icon, shadow } from "./element.js";
+import {
+	imageTypes,
+	readAsDataUrl,
+	readImageSource,
+	toImageFile,
+	toSource,
+} from "./image-file.js";
 import type { IconPicker } from "./icon-picker.js";
 import { iconKey, iconUrl, usesColor } from "./icon-source.js";
 import "./icon-picker.js";
@@ -79,7 +89,8 @@ const toRounded = (content: object) =>
 		typeof value === "number" ? Math.round(value * 1000) / 1000 : value,
 	);
 
-const stateOf = ({ id, ...content }: Design) => toRounded(content);
+const stateOf = ({ id, brand, folder, ...content }: Design) =>
+	toRounded({ ...content, brand, folder });
 
 const paneIcons = {
 	left: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18",
@@ -89,27 +100,7 @@ const paneIcons = {
 
 const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-function readAsDataUrl(file: Blob): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(String(reader.result));
-		reader.onerror = () => reject(reader.error);
-		reader.readAsDataURL(file);
-	});
-}
-
 const pasteStep = 40;
-
-function toImageFile(source: string): ImageFile {
-	const [head, data] = source.split(",") as [string, string];
-	return {
-		mediaType: head.slice(5, head.indexOf(";")) as ImageFile["mediaType"],
-		data,
-	};
-}
-
-const toSource = ({ mediaType, data }: ImageFile) =>
-	`data:${mediaType};base64,${data}`;
 
 const imageIdsOf = (images: DesignImage[]) => [
 	...new Set(
@@ -134,26 +125,32 @@ class AdCreativeDesigner extends HTMLElement {
 		"ad-creative-designer.css",
 		`<header>
 			<button type="button" name="new">New</button>
+			<button type="button" name="open">Open</button>
 			<button type="button" name="save">Save</button>
+			<button type="button" name="brands">Brands</button>
 			<button type="button" name="toggle-left"></button>
 		</header>
-		<nav aria-label="Layers and saved designs">
+		<nav aria-label="Design and layers">
 			<fieldset aria-label="Design">
 				<label>Title <input name="title"></label>
 				<label>Description <input name="description" placeholder="What this design is good for"></label>
 				<label>Platform <select name="platform"></select></label>
 				<label>Ratio <select name="ratio"></select></label>
+				<label>Brand <select name="brand"></select></label>
+				<label>Folder <input name="folder" list="folders" autocomplete="off"></label>
+				<datalist id="folders"></datalist>
 			</fieldset>
 			<section>
-				<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+				<input type="file" accept="${imageTypes}" hidden>
 				<input type="file" name="rive" accept=".riv" hidden>
 				<layer-list></layer-list>
 			</section>
-			<saved-designs></saved-designs>
 		</nav>
 		<creative-board></creative-board>
 		<add-menu popover></add-menu>
 		<icon-picker></icon-picker>
+		<brand-manager></brand-manager>
+		<saved-designs></saved-designs>
 		<output></output>
 		<header><button type="button" name="toggle-right"></button></header>
 		<aside aria-label="Settings">
@@ -171,6 +168,10 @@ class AdCreativeDesigner extends HTMLElement {
 	#board = find<CreativeBoard>(this.#root, "creative-board");
 	#menu = find<AddMenu>(this.#root, "add-menu");
 	#icons = find<IconPicker>(this.#root, "icon-picker");
+	#manager = find<BrandManager>(this.#root, "brand-manager");
+	#brands: Brand[] = [];
+	#shownBrands: Brand[] | undefined;
+	#shownBrand: Brand | undefined;
 	#layers = find<LayerList>(this.#root, "layer-list");
 	#settings = find<LayerSettings>(this.#root, "layer-settings");
 	#palette = find<ColorPalette>(this.#root, "color-palette");
@@ -222,6 +223,29 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#on(name, "input", () => {
 				this.#design[name] = this.#field(name).value;
 			});
+		this.#on("brand", "change", () => {
+			const { value } = this.#field("brand");
+			if (value) this.#design.brand = value;
+			else delete this.#design.brand;
+			this.#show();
+		});
+		this.#on("folder", "input", () => {
+			const { value } = this.#field("folder");
+			if (value.trim()) this.#design.folder = value;
+			else delete this.#design.folder;
+		});
+		this.#on("folder", "change", () => {
+			const folder = this.#field("folder").value.trim();
+			if (folder) this.#design.folder = folder;
+			else delete this.#design.folder;
+			this.#show();
+		});
+		this.#on("brands", "click", () => this.#manager.open());
+		this.#listen<Brand[]>(this.#manager, "change", (brands) => {
+			this.#brands = brands;
+			this.#show();
+		});
+		this.#listen<string>(this.#manager, "delete", (id) => this.#forget(id));
 		this.#on("background", "input", () => {
 			this.#image.background.color = this.#field("background").value;
 			this.#show();
@@ -246,6 +270,10 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#on("new", "click", () => {
 			if (this.#mayDiscard()) this.#start(blank());
 		});
+		this.#on("open", "click", () => {
+			this.#saved.open();
+			this.#fromDialog(() => this.#list());
+		});
 		this.#on("save", "click", () => this.#attempt(() => this.#save()));
 		this.#listen<{ index: number }>(this.#board, "copy", ({ index }) =>
 			this.#attempt(() => this.#copy(this.#design.images[index]!)),
@@ -261,6 +289,7 @@ class AdCreativeDesigner extends HTMLElement {
 			box: () => this.#addBox(),
 			line: () => this.#addLine(),
 			image: () => this.#file.click(),
+			logo: () => this.#attempt(() => this.#addLogo()),
 			icon: () => this.#icons.open(),
 			rive: () => this.#riveFile.click(),
 			linear: () =>
@@ -289,6 +318,7 @@ class AdCreativeDesigner extends HTMLElement {
 					this.#current = index;
 					this.#select();
 				}
+				this.#menu.hasLogo = Boolean(this.#brand?.logo);
 				this.#menu.open(x, y);
 			},
 		);
@@ -411,17 +441,23 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#listen<{ id: string; title: string }>(
 			this.#saved,
 			"open",
-			({ id, title }) => this.#attempt(() => this.#open(id, title)),
+			({ id, title }) =>
+				this.#fromDialog(async () => {
+					if (await this.#open(id, title)) this.#saved.close();
+				}),
 		);
 		this.#listen<{ id: string; title: string }>(
 			this.#saved,
 			"duplicate",
-			({ id, title }) => this.#attempt(() => this.#open(id, title, true)),
+			({ id, title }) =>
+				this.#fromDialog(async () => {
+					if (await this.#open(id, title, true)) this.#saved.close();
+				}),
 		);
 		this.#listen<{ id: string; title: string }>(
 			this.#saved,
 			"delete",
-			({ id, title }) => this.#attempt(() => this.#delete(id, title)),
+			({ id, title }) => this.#fromDialog(() => this.#delete(id, title)),
 		);
 		this.#listen<{ index: number }>(this.#board, "add", ({ index }) => {
 			this.#design.images.splice(index, 0, blankImage());
@@ -470,6 +506,12 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#settings.showStyles((await api.saveTypeStyles(styles)).styles),
 			),
 		);
+		this.#listen<PaletteColor[]>(this.#palette, "brand-change", (colors) =>
+			this.#attempt(() => this.#saveBrand({ colors })),
+		);
+		this.#listen<TypeStyle[]>(this.#settings, "brand-styles", (typeStyles) =>
+			this.#attempt(() => this.#saveBrand({ typeStyles })),
+		);
 		this.#listen<string>(this.#palette, "pick", (color) => this.#pick(color));
 		window.addEventListener("copy", (event) => this.#copyLayers(event));
 		window.addEventListener("paste", (event) => this.#paste(event));
@@ -480,8 +522,12 @@ class AdCreativeDesigner extends HTMLElement {
 
 		const linked = new URLSearchParams(location.search).get("design");
 		this.#start(this.#design);
-		if (linked) this.#attempt(() => this.#open(linked, "design"));
+		if (linked)
+			this.#attempt(async () => {
+				await this.#open(linked, "design");
+			});
 		this.#attempt(() => this.#list());
+		this.#attempt(() => this.#listBrands());
 		this.#attempt(() => this.#listFonts());
 		this.#attempt(async () =>
 			this.#showPalette((await api.getPalette()).colors),
@@ -489,6 +535,59 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#attempt(async () =>
 			this.#settings.showStyles((await api.getTypeStyles()).styles),
 		);
+	}
+
+	get #brand() {
+		return this.#brands.find(({ id }) => id === this.#design.brand);
+	}
+
+	async #listBrands(): Promise<void> {
+		this.#brands = (await api.listBrands()).brands;
+		this.#show();
+	}
+
+	async #saveBrand(change: Partial<Brand>): Promise<void> {
+		const brand = this.#brand;
+		if (!brand) return;
+		const changed = { ...brand, ...change };
+		this.#brands = this.#brands.map((item) =>
+			item === brand ? changed : item,
+		);
+		this.#show();
+		try {
+			await api.saveBrand(changed);
+		} catch (cause) {
+			await this.#listBrands();
+			throw cause;
+		}
+	}
+
+	#forget(brandId: string): void {
+		const saved = JSON.parse(this.#savedState || "null");
+		if (saved?.brand === brandId) {
+			delete saved.brand;
+			this.#savedState = toRounded(saved);
+		}
+		if (this.#design.brand === brandId) delete this.#design.brand;
+		this.#show();
+		this.#attempt(() => this.#list());
+	}
+
+	#showBrand(): void {
+		const select = this.#field<HTMLSelectElement>("brand");
+		if (this.#shownBrands !== this.#brands) {
+			this.#shownBrands = this.#brands;
+			select.replaceChildren(
+				new Option("None", ""),
+				...this.#brands.map(({ id, name }) => new Option(name, id)),
+			);
+		}
+		select.value = this.#design.brand ?? "";
+		const brand = this.#brand;
+		if (brand === this.#shownBrand) return;
+		this.#shownBrand = brand;
+		this.#palette.showBrand(brand);
+		this.#settings.showBrand(brand);
 	}
 
 	get #image() {
@@ -548,6 +647,19 @@ class AdCreativeDesigner extends HTMLElement {
 		}
 	}
 
+	#fromDialog(action: () => Promise<void>): Promise<void> {
+		return this.#attempt(async () => {
+			try {
+				await action();
+			} catch (cause) {
+				this.#saved.fail(
+					cause instanceof Error ? cause.message : String(cause),
+				);
+				throw cause;
+			}
+		});
+	}
+
 	#isChanged(): boolean {
 		return stateOf(this.#design) !== this.#savedState;
 	}
@@ -598,6 +710,7 @@ class AdCreativeDesigner extends HTMLElement {
 			"image-ratio": this.#image.ratio ?? "",
 			title,
 			description,
+			folder: this.#design.folder ?? "",
 			background: this.#image.background.color,
 		})) {
 			const field = this.#field(name);
@@ -628,6 +741,7 @@ class AdCreativeDesigner extends HTMLElement {
 		});
 		this.#layers.show(this.#image.layers, this.#selection);
 		this.#settings.show(this.#selected());
+		this.#showBrand();
 		this.#offerColors();
 		this.#history.record();
 		this.#attempt(() => this.#findColors());
@@ -709,7 +823,11 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#offerColors(root = this.#root): void {
-		offerColors(root, [...this.#colors, ...this.#found]);
+		offerColors(root, [
+			...(this.#brand?.colors ?? []),
+			...this.#colors,
+			...this.#found,
+		]);
 		for (const element of root.querySelectorAll("*"))
 			if (
 				element.shadowRoot &&
@@ -762,6 +880,9 @@ class AdCreativeDesigner extends HTMLElement {
 			return Object.assign(reused, image);
 		});
 		const shown = this.#image;
+		delete this.#design.brand;
+		delete this.#design.folder;
+		if (!this.#brands.some(({ id }) => id === rest.brand)) delete rest.brand;
 		Object.assign(this.#design, rest, { images: restored });
 		const current = restored.indexOf(shown);
 		const target =
@@ -1130,8 +1251,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #addImage(file: File): Promise<void> {
-		if (!this.#file.accept.split(",").includes(file.type))
-			throw new Error("Use a PNG, JPEG, WebP or SVG image");
+		const source = await readImageSource(file);
 		const hash = await crypto.subtle.digest(
 			"SHA-256",
 			await file.arrayBuffer(),
@@ -1139,13 +1259,22 @@ class AdCreativeDesigner extends HTMLElement {
 		const imageId = [...new Uint8Array(hash)]
 			.map((byte) => byte.toString(16).padStart(2, "0"))
 			.join("");
-		const source = await readAsDataUrl(file);
-		const picture = new Image();
-		picture.src = source;
-		await picture.decode().catch(() => {
-			throw new Error(`${file.name} could not be read as an image`);
-		});
 		this.#sources.set(imageId, source);
+		await this.#placeImage(imageId);
+	}
+
+	async #addLogo(): Promise<void> {
+		const logo = this.#brand?.logo;
+		if (!logo) return;
+		if (!this.#sources.has(logo))
+			this.#sources.set(logo, toSource(await api.getImage(logo)));
+		await this.#placeImage(logo);
+	}
+
+	async #placeImage(imageId: string): Promise<void> {
+		const picture = new Image();
+		picture.src = this.#sources.get(imageId)!;
+		await picture.decode();
 		const height = this.#heightOf(this.#image);
 		const shape = picture.naturalWidth / picture.naturalHeight || 1;
 		this.#add({
@@ -1186,7 +1315,12 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #list(): Promise<void> {
-		this.#saved.show((await api.listDesigns()).designs);
+		const { designs } = await api.listDesigns();
+		this.#saved.show(designs);
+		const folders = designs.flatMap(({ folder }) => folder ?? []);
+		find(this.#root, "datalist#folders").replaceChildren(
+			...[...new Set(folders)].sort().map((folder) => new Option(folder)),
+		);
 	}
 
 	async #save(): Promise<void> {
@@ -1205,20 +1339,26 @@ class AdCreativeDesigner extends HTMLElement {
 		await this.#list();
 	}
 
-	async #open(savedId: string, title: string, asCopy = false): Promise<void> {
-		if (!this.#mayDiscard()) return;
+	async #open(
+		savedId: string,
+		title: string,
+		asCopy = false,
+	): Promise<boolean> {
+		if (!this.#mayDiscard()) return false;
 		const opening = ++this.#opening;
 		this.#saved.mark(this.#design.id, savedId);
 		this.#say(`Opening ${title}…`);
 		let found: Awaited<ReturnType<typeof api.getDesign>>;
 		try {
 			found = await api.getDesign(savedId);
+			if (found.brand && !this.#brands.some(({ id }) => id === found.brand))
+				await this.#listBrands();
 			await this.#load(found.images);
 		} catch (cause) {
 			if (opening === this.#opening) this.#saved.mark(this.#design.id);
 			throw cause;
 		}
-		if (opening !== this.#opening) return;
+		if (opening !== this.#opening) return false;
 		const { id, ...design } = found;
 		if (asCopy) {
 			this.#start({ ...design, title: `${design.title} copy` });
@@ -1227,6 +1367,7 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#start({ ...design, id });
 			this.#say(`Opened ${design.title}`);
 		}
+		return true;
 	}
 
 	async #delete(id: string, title: string): Promise<void> {

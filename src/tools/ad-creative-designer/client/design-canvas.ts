@@ -229,6 +229,8 @@ export class DesignCanvas extends HTMLElement {
 			if (event instanceof InputEvent) this.#before(event);
 		});
 		this.addEventListener("paste", (event) => this.#paste(event));
+		this.addEventListener("copy", (event) => this.#copy(event));
+		this.addEventListener("cut", (event) => this.#copy(event));
 		this.addEventListener("input", (event) => {
 			if (event instanceof InputEvent) this.#input(event);
 		});
@@ -774,6 +776,24 @@ export class DesignCanvas extends HTMLElement {
 				.replaceAll("\r", "\n")
 				.replaceAll("\u00a0", " "),
 		);
+	}
+
+	#copy(event: ClipboardEvent): void {
+		const host = this.#editingHost();
+		const layer = host && this.#textLayer(host);
+		if (!host || !layer?.uppercase) return;
+		const caret = readCaret(host);
+		if (!caret || caret.anchor === caret.focus) return;
+		event.preventDefault();
+		event.stopPropagation();
+		event.clipboardData?.setData(
+			"text/plain",
+			layer.text.slice(
+				Math.min(caret.anchor, caret.focus),
+				Math.max(caret.anchor, caret.focus),
+			),
+		);
+		if (event.type === "cut") this.#type(host, "");
 	}
 
 	#input(event: InputEvent): void {

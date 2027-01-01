@@ -1,3 +1,80 @@
+:host {
+	position: fixed;
+	z-index: 2;
+}
+
+dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+dialog {
+	gap: var(--space-s);
+	inline-size: min(44rem, calc(100vw - 2rem));
+	block-size: min(40rem, calc(100dvh - 2rem));
+	max-block-size: none;
+	margin: auto;
+	padding: var(--space-m);
+	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+	border-radius: 0.6rem;
+	background: var(--colour-surface);
+	color: var(--colour-text);
+
+	&::backdrop {
+		background: rgb(0 0 0 / 45%);
+	}
+
+	& > div {
+		flex: 1;
+		min-block-size: 0;
+		overflow: auto;
+		padding: 0.25rem;
+	}
+}
+
+header {
+	display: flex;
+	gap: var(--space-s);
+	align-items: center;
+
+	& h2 {
+		flex: 1;
+		margin: 0;
+	}
+}
+
+search {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-s);
+
+	& input {
+		flex: 1 1 12rem;
+	}
+
+	& select {
+		max-inline-size: 100%;
+	}
+}
+
+p:empty {
+	display: none;
+}
+
+section + section {
+	margin-block-start: var(--space-m);
+}
+
+h3 {
+	margin: 0 0 var(--space-s);
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+}
+
+div[popover] {
+	translate: calc(1.6rem - 100%) 0;
+}
+
 li {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -15,7 +92,6 @@ li {
 
 	& > button:first-child {
 		text-align: start;
-		overflow-wrap: anywhere;
 
 		&[aria-current] {
 			background: var(--colour-accent);
@@ -27,12 +103,31 @@ li {
 			outline: 2px solid var(--colour-accent);
 			animation: opening 0.7s ease-in-out infinite alternate;
 		}
-	}
 
-	& small {
-		display: block;
-		opacity: 0.7;
+		& strong,
+		& small {
+			display: block;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		& small {
+			opacity: 0.7;
+		}
 	}
+}
+
+dialog:has(input:focus)
+	section:first-child
+	li:first-child
+	> button:first-child {
+	outline: 2px solid var(--colour-accent);
+	outline-offset: 1px;
+}
+
+[hidden] {
+	display: none;
 }
 
 @keyframes opening {

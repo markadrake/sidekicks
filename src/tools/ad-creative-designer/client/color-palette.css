@@ -7,6 +7,10 @@ ul {
 	gap: 0.25rem;
 }
 
+section[data-brand] {
+	margin-block-end: var(--space-m);
+}
+
 menu {
 	display: grid;
 	grid-template-columns: repeat(8, minmax(0, 1fr));

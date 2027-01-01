@@ -17,7 +17,9 @@
 	--left: 0rem;
 
 	& nav,
+	& header [name="brands"],
 	& header [name="new"],
+	& header [name="open"],
 	& header [name="save"] {
 		display: none;
 	}
@@ -37,6 +39,12 @@ header {
 	display: flex;
 	gap: 0.25rem;
 	padding: var(--space-s) var(--space-m);
+
+	& button {
+		flex: none;
+		padding-inline: 0.4rem;
+		font-size: 0.9rem;
+	}
 
 	& [name="toggle-left"] {
 		margin-inline-start: auto;
@@ -112,7 +120,7 @@ fieldset {
 	padding: 0;
 	border: 0;
 
-	& label:has(input) {
+	& label:has(input, [name="brand"]) {
 		grid-column: 1 / -1;
 	}
 }

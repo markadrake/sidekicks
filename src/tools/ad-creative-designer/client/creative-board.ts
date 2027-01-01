@@ -13,7 +13,7 @@ export type Board = {
 	heightOf: (image: DesignImage) => number;
 };
 
-const roomAround = { width: 64, height: 144 };
+const roomAround = { width: 64, height: 184 };
 
 const copyIcon =
 	"M9 4h6v3H9zM9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15";
@@ -83,14 +83,13 @@ class Creative {
 		share.append(copy, download, choices);
 		const menu = document.createElement("menu");
 		menu.append(
-			this.#name,
 			share,
 			this.#duplicate,
 			this.#earlier,
 			this.#later,
 			this.#remove,
 		);
-		this.item.append(menu, this.canvas);
+		this.item.append(this.#name, this.canvas, menu);
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {
 				...(event as CustomEvent<object>).detail,

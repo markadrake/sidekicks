@@ -503,6 +503,7 @@ function paintText(
 		textAlign: layer.align,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "break-word",
+		textTransform: layer.uppercase ? "uppercase" : "",
 	});
 	sizeText(element, layer.size, layer.lineHeight);
 	if (layer.letterSpacing)
@@ -538,11 +539,18 @@ function paintEffects(
 	element.style.opacity = String(opacity ?? "");
 }
 
+function cornersOf({ radius, radii }: ImageLayer | BoxLayer): string {
+	const corners = radii ?? (radius ? [radius] : []);
+	return corners.map((corner) => `${corner}px`).join(" ");
+}
+
 function roundPicture(
 	picture: HTMLImageElement,
-	{ radius, fit, focusX = 50, focusY = 50 }: ImageLayer,
+	layer: ImageLayer,
 	box: { width: number; height: number | undefined },
 ): void {
+	const { fit, focusX = 50, focusY = 50 } = layer;
+	const corners = cornersOf(layer);
 	const round = () => {
 		const { naturalWidth, naturalHeight } = picture;
 		let spareX = 0;
@@ -557,10 +565,10 @@ function roundPicture(
 		}
 		const left = (spareX * focusX) / 100;
 		const top = (spareY * focusY) / 100;
-		picture.style.clipPath = `inset(${top}px ${spareX - left}px ${spareY - top}px ${left}px round ${radius}px)`;
+		picture.style.clipPath = `inset(${top}px ${spareX - left}px ${spareY - top}px ${left}px round ${corners})`;
 	};
-	picture.onload = radius ? round : null;
-	if (radius) round();
+	picture.onload = corners ? round : null;
+	if (corners) round();
 	else picture.style.clipPath = "";
 }
 
@@ -622,7 +630,7 @@ function paintBox(element: HTMLElement, layer: BoxLayer): void {
 	const { fill, stroke } = layer;
 	Object.assign(element.style, {
 		height: `${layer.height}px`,
-		borderRadius: `${layer.radius ?? 0}px`,
+		borderRadius: cornersOf(layer) || "0px",
 		border: stroke ? `${stroke.width}px solid ${stroke.color}` : "",
 		backgroundColor: fill?.kind === "solid" ? fill.color : "",
 		backgroundImage: fill && fill.kind !== "solid" ? toCss(fill, layer) : "",
