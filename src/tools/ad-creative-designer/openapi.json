@@ -606,7 +606,7 @@
 		"/api/ad-creative-designer/generate": {
 			"post": {
 				"operationId": "generateImages",
-				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. Each is made in its own platform's size for its ratio, unless platform or ratio is given here. The design itself is not changed.",
+				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. Each is made in its own platform's size for its ratio, unless platform or ratio is given here. The design itself is not changed. These are still pictures: nothing is animated, and a rive layer is drawn paused on the frame in its time. For a creative with a Rive animation, use generateVideo.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -624,6 +624,44 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/GeneratedImages"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/generate-video": {
+			"post": {
+				"operationId": "generateVideo",
+				"summary": "Film one creative of a saved design as a silent MP4 (H.264) that plays its Rive animations, and save it as a file on this computer. It is the same film as the editor's video download. Use this, not generateImages, whenever a creative has a rive layer. The creative keeps its own platform ratio, and the video is 1080 pixels wide with the ratio setting the height, rounded to even numbers, such as 1080 x 1350 for 4:5. It lasts the longest Rive animation's length times the creative's plays; the creative's medium does not matter. Placeholders are filled first, and the design itself is not changed. It takes longer than generateImages, and longer for a longer animation. A creative with no rive layer that has an animation with a length is refused.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GenerateVideoRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GeneratedVideo"
 								}
 							}
 						}
@@ -934,7 +972,7 @@
 			"RiveLayer": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "A Rive animation drawn in its box from a stored .riv file. The editor plays it, and a saved design opens paused at time. It has no image-only settings such as blur or focal point.",
+				"description": "A Rive animation drawn in its box from a stored .riv file. The editor plays it, and a saved design opens paused at time. It has no image-only settings such as blur or focal point. generateVideo films the animation from its beginning as an MP4. generateImages makes still pictures and draws this layer paused on the frame in time.",
 				"required": [
 					"kind",
 					"id",
@@ -1940,6 +1978,75 @@
 						"items": {
 							"$ref": "#/components/schemas/GeneratedImage"
 						}
+					}
+				}
+			},
+			"GenerateVideoRequest": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "values"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Design id"
+					},
+					"creative": {
+						"type": "string",
+						"description": "Name of the one creative to film, such as Cover, from the design's creatives in listDesigns. Upper and lower case do not matter. Required when the design has more than one creative.",
+						"minLength": 1
+					},
+					"values": {
+						"type": "array",
+						"description": "Placeholder values, the same as for generateImages. Empty to film the design as saved.",
+						"items": {
+							"$ref": "#/components/schemas/PlaceholderValue"
+						}
+					},
+					"includeData": {
+						"type": "boolean",
+						"description": "Also returns the finished file, for a caller that cannot read path. Over the API it is base64 in data. Over MCP it comes after the text as an embedded resource, with mimeType video/mp4 and the base64 file in blob, and data is left out. This can make the response very large: up to about 1 MB for each second of video."
+					}
+				}
+			},
+			"GeneratedVideo": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"path",
+					"mediaType",
+					"width",
+					"height",
+					"seconds",
+					"bytes"
+				],
+				"properties": {
+					"path": {
+						"type": "string",
+						"description": "Finished file on this computer"
+					},
+					"mediaType": {
+						"type": "string",
+						"enum": ["video/mp4"]
+					},
+					"width": {
+						"type": "integer",
+						"description": "Pixels"
+					},
+					"height": {
+						"type": "integer",
+						"description": "Pixels"
+					},
+					"seconds": {
+						"type": "number",
+						"description": "How long the video plays"
+					},
+					"bytes": {
+						"type": "integer",
+						"description": "Size of the file"
+					},
+					"data": {
+						"type": "string",
+						"description": "The finished file, base64 encoded, the same bytes as at path. Only there when includeData is true. Over MCP the file comes as an embedded resource instead."
 					}
 				}
 			},

@@ -8,6 +8,7 @@ import { leavesOf } from "./client/group.ts";
 import { iconKey } from "./client/icon-source.ts";
 import { platforms, sizeOf } from "./client/platforms.ts";
 import { followWords } from "./client/text-parts.ts";
+import { noAnimation } from "./client/video.ts";
 import type { components } from "./generated/api.d.ts";
 import { iconSvg, iconVariants } from "./icons.ts";
 
@@ -155,6 +156,15 @@ function resize(
 	}
 }
 
+const videoTimeout = 300_000;
+
+const base64Of = `(file) => new Promise((resolve, reject) => {
+	const reader = new FileReader();
+	reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(",") + 1));
+	reader.onerror = () => reject(reader.error);
+	reader.readAsDataURL(file);
+})`;
+
 const draw = (input: {
 	image: Schemas["Image"];
 	sources: [string, string][];
@@ -168,18 +178,30 @@ const draw = (input: {
 	const canvas = await drawImage(image, size, new Map(sources), undefined, placed);
 	let file = await toFile(canvas, "image/png");
 	if (file.size > maxBytes) file = await toFile(canvas, "image/jpeg");
-	const url = await new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(reader.result);
-		reader.onerror = () => reject(reader.error);
-		reader.readAsDataURL(file);
-	});
 	return {
 		...size,
 		mediaType: file.type,
-		data: url.slice(url.indexOf(",") + 1),
+		data: await (${base64Of})(file),
 		...(placed.length && { groupChildren: placed }),
 	};
+})(${JSON.stringify(input)})`;
+
+const film = (input: {
+	image: Schemas["Image"];
+	sources: [string, string][];
+}) => `(async ({ image, sources }) => {
+	const client = "/tools/ad-creative-designer/client/";
+	const { recordVideo } = await import(client + "film.js");
+	const { canvasHeight } = await import(client + "render.js");
+	const { sizeOf } = await import(client + "platforms.js");
+	let video;
+	try {
+		video = await recordVideo(image, canvasHeight(sizeOf(image)), new Map(sources));
+	} catch (error) {
+		return { failed: error.message };
+	}
+	const { blob, width, height, seconds } = video;
+	return { width, height, seconds, data: await (${base64Of})(blob) };
 })(${JSON.stringify(input)})`;
 
 const slugOf = (title: string) =>
@@ -222,6 +244,42 @@ function chosen(images: Design["images"], creative?: string): number[] {
 	return found;
 }
 
+async function sourcesOf(
+	image: Schemas["Image"],
+	ids: string[],
+	imageSource: ImageSource,
+): Promise<[string, string][]> {
+	const files = [...new Set(ids)].map((id): [string, string] => {
+		const { mediaType, data } = stored(id, imageSource);
+		return [id, `data:${mediaType};base64,${data}`];
+	});
+	const icons = await Promise.all(
+		leavesOf(image.layers)
+			.filter((layer) => layer.kind === "icon")
+			.map(
+				async (layer): Promise<[string, string]> => [
+					iconKey(layer),
+					await iconSvg(layer),
+				],
+			),
+	);
+	return [...files, ...icons];
+}
+
+async function exportPaths(title: string) {
+	const folder = resolve(
+		process.env.SIDEKICKS_EXPORTS ??
+			fileURLToPath(new URL("../../../data/exports/", import.meta.url)),
+	);
+	await mkdir(folder, { recursive: true });
+	const slug = slugOf(title);
+	return (index: number, extension: string) =>
+		join(
+			folder,
+			`${slug}-${index + 1}-${randomBytes(3).toString("hex")}.${extension}`,
+		);
+}
+
 export async function generate(
 	saved: Design,
 	request: Schemas["GenerateRequest"],
@@ -232,35 +290,24 @@ export async function generate(
 	await fill(design.images, request.values, imageSource);
 	resize(design.images, picked, request);
 
-	const sourceOf = (id: string): [string, string] => {
-		const { mediaType, data } = stored(id, imageSource);
-		return [id, `data:${mediaType};base64,${data}`];
-	};
 	const drawn = await withBrowser(async (evaluate) => {
 		const files: (Omit<Schemas["GeneratedImage"], "path" | "bytes"> & {
 			data: string;
 		})[] = [];
 		for (const index of picked) {
 			const image = design.images[index] as Schemas["Image"];
-			const leaves = leavesOf(image.layers);
-			const sources = leaves.flatMap((layer) =>
-				layer.kind === "image" ? [layer.imageId] : [],
-			);
-			const icons = await Promise.all(
-				leaves
-					.filter((layer) => layer.kind === "icon")
-					.map(
-						async (layer): Promise<[string, string]> => [
-							iconKey(layer),
-							await iconSvg(layer),
-						],
-					),
+			const ids = leavesOf(image.layers).flatMap((layer) =>
+				layer.kind === "image"
+					? [layer.imageId]
+					: layer.kind === "rive"
+						? [layer.fileId]
+						: [],
 			);
 			files.push(
 				await evaluate(
 					draw({
 						image,
-						sources: [...[...new Set(sources)].map(sourceOf), ...icons],
+						sources: await sourcesOf(image, ids, imageSource),
 						maxBytes: platforms[image.platform].maxBytes,
 					}),
 				),
@@ -269,20 +316,12 @@ export async function generate(
 		return files;
 	});
 
-	const folder = resolve(
-		process.env.SIDEKICKS_EXPORTS ??
-			fileURLToPath(new URL("../../../data/exports/", import.meta.url)),
-	);
-	await mkdir(folder, { recursive: true });
-	const slug = slugOf(design.title);
+	const pathFor = await exportPaths(design.title);
 	const images = await Promise.all(
 		drawn.map(async ({ data, mediaType, width, height, groupChildren }, at) => {
 			const index = picked[at] ?? at;
 			const extension = mediaType === "image/png" ? "png" : "jpg";
-			const path = join(
-				folder,
-				`${slug}-${index + 1}-${randomBytes(3).toString("hex")}.${extension}`,
-			);
+			const path = pathFor(index, extension);
 			const bytes = Buffer.from(data, "base64");
 			await writeFile(path, bytes, { flag: "wx" });
 			return {
@@ -297,4 +336,60 @@ export async function generate(
 		}),
 	);
 	return { images };
+}
+
+export async function generateVideo(
+	saved: Design,
+	request: Schemas["GenerateVideoRequest"],
+	imageSource: ImageSource,
+): Promise<Schemas["GeneratedVideo"]> {
+	const design = structuredClone(saved);
+	if (request.creative === undefined && design.images.length > 1)
+		throw new HttpError(
+			400,
+			`The design has several creatives. Name the one to film in creative: ${design.images.map(nameOf).join(", ")}`,
+		);
+	const [index = 0] = chosen(design.images, request.creative);
+	await fill(design.images, request.values, imageSource);
+	const image = design.images[index] as Schemas["Image"];
+	const leaves = leavesOf(image.layers);
+	if (!leaves.some((layer) => layer.kind === "rive" && !layer.hidden))
+		throw new HttpError(400, noAnimation);
+
+	const ids = leaves.flatMap((layer) =>
+		layer.kind === "image"
+			? [layer.imageId]
+			: layer.kind === "rive"
+				? [layer.fileId]
+				: [],
+	);
+	const sources = await sourcesOf(image, ids, imageSource);
+	const filmed = await withBrowser(
+		(evaluate) =>
+			evaluate<
+				| { failed: string }
+				| { width: number; height: number; seconds: number; data: string }
+			>(film({ image, sources })),
+		videoTimeout,
+	);
+	if ("failed" in filmed) {
+		const { failed } = filmed;
+		if (failed === noAnimation || failed.endsWith("is not in the file"))
+			throw new HttpError(400, failed);
+		throw new HttpError(500, `The video could not be made: ${failed}`);
+	}
+
+	const { data, width, height, seconds } = filmed;
+	const path = (await exportPaths(design.title))(index, "mp4");
+	const bytes = Buffer.from(data, "base64");
+	await writeFile(path, bytes, { flag: "wx" });
+	return {
+		path,
+		mediaType: "video/mp4",
+		width,
+		height,
+		seconds,
+		bytes: bytes.length,
+		...(request.includeData && { data }),
+	};
 }

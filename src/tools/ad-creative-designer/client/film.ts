@@ -5,6 +5,7 @@ import {
 	encodeMp4,
 	evenSize,
 	leadingPlay,
+	noAnimation,
 	type RivePlay,
 	shownTime,
 	videoSamples,
@@ -72,10 +73,7 @@ export async function recordVideo(
 			});
 		}
 		const lead = leadingPlay([...timing.values()]);
-		if (!lead)
-			throw new Error(
-				"A video plays a Rive animation. This creative has none with a length.",
-			);
+		if (!lead) throw new Error(noAnimation);
 		const plays = image.plays ?? 1;
 		const { count, frameSeconds } = videoSamples(lead, plays);
 		const slices: Slice[] = [];

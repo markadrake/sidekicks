@@ -1,6 +1,7 @@
 import type { DesignImage, Layer, RiveLayer } from "./api.js";
 import { DesignCanvas } from "./design-canvas.js";
 import { button, dropdown, find, icon, shadow } from "./element.js";
+import { leavesOf } from "./group.js";
 import { maxCreatives, platforms, sizeOf } from "./platforms.js";
 import { canvasWidth, type Sources } from "./render.js";
 
@@ -20,6 +21,13 @@ const copyIcon =
 const duplicateIcon =
 	"M15 12v6M12 15h6M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2";
 const downloadIcon = "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
+const playIcon = "M7 4.5v15l12-7.5z";
+const pauseIcon = "M8 5v14M16 5v14";
+
+const rivesOf = (image: DesignImage) =>
+	leavesOf(image.layers).filter(
+		(layer): layer is RiveLayer => layer.kind === "rive" && !layer.hidden,
+	);
 
 class Creative {
 	readonly canvas = new DesignCanvas();
@@ -33,6 +41,7 @@ class Creative {
 	readonly #later: HTMLButtonElement;
 	readonly #remove: HTMLButtonElement;
 	readonly #duplicate: HTMLButtonElement;
+	readonly #play: HTMLButtonElement;
 	#painted = "";
 
 	constructor(send: (name: string, detail: object) => void) {
@@ -53,6 +62,23 @@ class Creative {
 			send("duplicate", { index: position() }),
 		);
 		this.#duplicate.append(icon(duplicateIcon));
+		this.#play = button("", "Play", () => {
+			if (!this.#image) return;
+			const rives = rivesOf(this.#image);
+			if (this.#playing()) {
+				this.canvas.stopRive();
+				this.#showPlay();
+				return;
+			}
+			send("select", { index: position(), add: false });
+			void Promise.all(rives.map((layer) => this.canvas.playRive(layer))).then(
+				() => this.#showPlay(),
+				(error: unknown) =>
+					send("rive-error", {
+						message: error instanceof Error ? error.message : String(error),
+					}),
+			);
+		});
 		this.#name.autocomplete = "off";
 		this.#name.title = "Rename this creative";
 		this.#name.addEventListener("input", () => {
@@ -106,7 +132,10 @@ class Creative {
 			this.#later,
 			this.#remove,
 		);
-		this.item.append(this.#name, this.canvas, menu);
+		const title = document.createElement("header");
+		title.append(this.#name, this.#play);
+		this.item.append(title, this.canvas, menu);
+		this.canvas.addEventListener("rive-time", () => this.#showPlay());
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {
 				...(event as CustomEvent<object>).detail,
@@ -159,6 +188,7 @@ class Creative {
 		this.#remove.disabled = images.length === 1;
 		this.#duplicate.disabled = images.length >= maxCreatives;
 		this.#showSize(image, index);
+		this.#play.hidden = image.medium !== "video" || !rivesOf(image).length;
 
 		const height = board.heightOf(image);
 		const scale =
@@ -175,6 +205,23 @@ class Creative {
 			sources,
 			selection: isCurrent ? board.selection : new Set(),
 		});
+		this.#showPlay();
+	}
+
+	#playing(): boolean {
+		return (
+			!!this.#image &&
+			rivesOf(this.#image).some(({ id }) => this.canvas.isRivePlaying(id))
+		);
+	}
+
+	#showPlay(): void {
+		const playing = this.#playing();
+		const label = playing ? "Pause" : "Play";
+		this.#play.ariaLabel = label;
+		this.#play.title = label;
+		this.#play.ariaPressed = String(playing);
+		this.#play.replaceChildren(icon(playing ? pauseIcon : playIcon));
 	}
 
 	#showSize(image: DesignImage, index: number): void {

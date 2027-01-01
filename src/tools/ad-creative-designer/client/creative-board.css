@@ -65,6 +65,18 @@ li {
 		}
 	}
 
+	& > header {
+		display: flex;
+		gap: 0.25rem;
+		align-items: center;
+		min-inline-size: 0;
+	}
+
+	& > header > button[hidden] {
+		display: none;
+	}
+
+	& > header > button,
 	& menu > button,
 	& menu > span > button {
 		display: grid;
@@ -98,7 +110,8 @@ li {
 		}
 	}
 
-	& > input {
+	& > header > input {
+		flex: 1;
 		min-inline-size: 0;
 		block-size: 2rem;
 		padding-inline: 0.35rem;

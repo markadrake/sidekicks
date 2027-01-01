@@ -129,6 +129,7 @@ async function connect(url: string) {
 
 export async function withBrowser<Result>(
 	use: (evaluate: Evaluate) => Promise<Result>,
+	limit = timeout,
 ): Promise<Result> {
 	const executable = findBrowser();
 	if (!executable)
@@ -211,7 +212,7 @@ export async function withBrowser<Result>(
 	try {
 		return await Promise.race([
 			drive(),
-			sleep(timeout, undefined, { signal: timer.signal }).then(() => {
+			sleep(limit, undefined, { signal: timer.signal }).then(() => {
 				throw new HttpError(
 					500,
 					"The browser took too long to draw the images",

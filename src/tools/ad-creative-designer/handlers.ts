@@ -5,7 +5,13 @@ import { deleteBrand, hasBrand, listBrands, saveBrand } from "./brands.ts";
 import { platforms } from "./client/platforms.ts";
 import { everyLayer, isGroup } from "./client/group.ts";
 import { getFont, listFonts } from "./fonts.ts";
-import { creativesOf, generate, nameOf, placeholdersOf } from "./generate.ts";
+import {
+	creativesOf,
+	generate,
+	generateVideo,
+	nameOf,
+	placeholdersOf,
+} from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
 import { iconSvg, searchIcons } from "./icons.ts";
 import { getPalette, savePalette } from "./palette.ts";
@@ -233,4 +239,6 @@ export const handlers: HandlersFor<operations> = {
 	getFont,
 	generateImages: (request) =>
 		generate(readDesign(request.id), request, readImage),
+	generateVideo: (request) =>
+		generateVideo(readDesign(request.id), request, readImage),
 };

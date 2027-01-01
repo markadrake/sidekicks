@@ -9,6 +9,9 @@ export type VideoSamples = {
 	frameSeconds: number;
 };
 
+export const noAnimation =
+	"A video plays a Rive animation. This creative has none with a length.";
+
 const even = (value: number) => {
 	const rounded = Math.max(2, Math.round(value));
 	return rounded % 2 === 0 ? rounded : rounded + 1;
