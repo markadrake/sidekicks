@@ -62,6 +62,7 @@ const files = new Map<string, { file: Promise<File>; users: number }>();
 const scenes = new Map<HTMLCanvasElement, Scene>();
 
 type Scene = {
+	file: File;
 	fileId: string;
 	artboardName: string;
 	animationName: string;
@@ -225,6 +226,33 @@ function replaceMachine(rive: RiveCanvas, scene: Scene): void {
 	scene.artboard.advance(0);
 }
 
+function linearOf(
+	rive: RiveCanvas,
+	artboard: Artboard,
+	name: string,
+): LinearAnimationInstance | null {
+	for (let index = 0; index < artboard.animationCount(); index++) {
+		const animation = artboard.animationByIndex(index);
+		if (animation.name === name)
+			return new rive.LinearAnimationInstance(animation, artboard);
+	}
+	return null;
+}
+
+function rewind(rive: RiveCanvas, scene: Scene): void {
+	const artboard = scene.file.artboardByName(scene.artboardName);
+	const linear = linearOf(rive, artboard, scene.animationName);
+	if (!linear) {
+		artboard.delete();
+		return;
+	}
+	scene.linear?.delete();
+	scene.artboard.delete();
+	scene.artboard = artboard;
+	scene.linear = linear;
+	scene.applied = 0;
+}
+
 function seek(
 	rive: RiveCanvas,
 	scene: Scene,
@@ -234,6 +262,17 @@ function seek(
 	if (scene.linear) {
 		const end = scene.duration;
 		const next = end > 0 ? Math.min(Math.max(time, 0), end) : Math.max(time, 0);
+		if (next < scene.applied - 0.0005) rewind(rive, scene);
+		const pace = scene.fps > 0 ? 1 / scene.fps : 1 / 60;
+		let count = 0;
+		while (next - scene.applied > 0.0005 && count < 20000) {
+			const slice = Math.min(pace, next - scene.applied);
+			scene.applied += slice;
+			scene.linear.time = scene.start + scene.applied * scene.direction;
+			scene.linear.apply(1);
+			scene.artboard.advance(slice);
+			count += 1;
+		}
 		scene.linear.time = scene.start + next * scene.direction;
 		scene.linear.apply(1);
 		scene.artboard.advance(0);
@@ -320,6 +359,7 @@ async function createScene(
 			throw new Error("The animation is not in the file");
 		const renderer = rive.makeRenderer(input.canvas, true);
 		const scene: Scene = {
+			file,
 			fileId: input.fileId,
 			artboardName: input.artboard,
 			animationName: input.animation,

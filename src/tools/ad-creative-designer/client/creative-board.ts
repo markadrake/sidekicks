@@ -136,6 +136,12 @@ class Creative {
 		title.append(this.#name, this.#play);
 		this.item.append(title, this.canvas, menu);
 		this.canvas.addEventListener("rive-time", () => this.#showPlay());
+		new IntersectionObserver(([entry]) => {
+			if (entry?.isIntersecting || !this.#playing()) return;
+			this.canvas.stopRive();
+			this.#showPlay();
+			send("rive-paused", {});
+		}).observe(this.canvas);
 		this.canvas.addEventListener("select", (event) =>
 			send("select", {
 				...(event as CustomEvent<object>).detail,

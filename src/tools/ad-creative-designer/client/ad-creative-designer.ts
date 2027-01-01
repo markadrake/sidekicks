@@ -412,6 +412,9 @@ class AdCreativeDesigner extends HTMLElement {
 				this.#show();
 			},
 		);
+		this.#listen(this.#board, "rive-paused", () =>
+			this.#settings.show(this.#selected()),
+		);
 		this.#listen(this.#board, "rive-kind", () =>
 			this.#settings.show(this.#selected()),
 		);
