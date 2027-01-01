@@ -7,6 +7,7 @@ import type {
 	RiveCanvas,
 	StateMachineInstance,
 } from "@rive-app/webgl2-advanced";
+import type { RiveArtboard } from "./api.js";
 
 export type RiveKind = "linear" | "stateMachine";
 
@@ -448,6 +449,56 @@ export function releaseRiveCanvas(canvas: HTMLCanvasElement): Promise<void> {
 	});
 }
 
+function artboardOf(artboard: Artboard): RiveArtboard {
+	const animations: RiveArtboard["animations"] = [];
+	const names = new Set<string>();
+	for (let index = 0; index < artboard.animationCount(); index++) {
+		const animation = artboard.animationByIndex(index) as LinearAnimation & {
+			fps: number;
+		};
+		if (names.has(animation.name)) continue;
+		names.add(animation.name);
+		animations.push({
+			name: animation.name,
+			kind: "linear",
+			seconds: linearTiming(animation).duration,
+			fps: animation.fps,
+		});
+	}
+	for (let index = 0; index < artboard.stateMachineCount(); index++) {
+		const { name } = artboard.stateMachineByIndex(index);
+		if (names.has(name)) continue;
+		names.add(name);
+		animations.push({ name, kind: "stateMachine" });
+	}
+	const { bounds } = artboard;
+	return {
+		name: artboard.name,
+		width: bounds.maxX - bounds.minX,
+		height: bounds.maxY - bounds.minY,
+		animations,
+	};
+}
+
+export function listRive(bytes: Uint8Array): Promise<RiveArtboard[]> {
+	return enqueue(async () => {
+		const rive = await runtime();
+		const file = await rive.load(new Uint8Array(bytes), undefined, false);
+		try {
+			return Array.from({ length: file.artboardCount() }, (_, index) => {
+				const artboard = file.artboardByIndex(index);
+				try {
+					return artboardOf(artboard);
+				} finally {
+					artboard.delete();
+				}
+			});
+		} finally {
+			file.unref();
+		}
+	});
+}
+
 export async function describeRive(bytes: Uint8Array): Promise<{
 	artboard: string;
 	animation: string;
@@ -455,32 +506,15 @@ export async function describeRive(bytes: Uint8Array): Promise<{
 	width: number;
 	height: number;
 }> {
-	return enqueue(async () => {
-		const rive = await runtime();
-		const file = await rive.load(new Uint8Array(bytes), undefined, false);
-		const artboard = file.artboardByIndex(0);
-		try {
-			if (!artboard?.name) throw new Error("The artboard is not in the file");
-			let animation = "";
-			let kind: RiveKind = "linear";
-			if (artboard.animationCount() > 0)
-				animation = artboard.animationByIndex(0).name;
-			else if (artboard.stateMachineCount() > 0) {
-				animation = artboard.stateMachineByIndex(0).name;
-				kind = "stateMachine";
-			}
-			if (!animation) throw new Error("The animation is not in the file");
-			const { bounds } = artboard;
-			return {
-				artboard: artboard.name,
-				animation,
-				kind,
-				width: Math.max(1, bounds.maxX - bounds.minX),
-				height: Math.max(1, bounds.maxY - bounds.minY),
-			};
-		} finally {
-			artboard?.delete();
-			file.unref();
-		}
-	});
+	const [first] = await listRive(bytes);
+	if (!first?.name) throw new Error("The artboard is not in the file");
+	const [animation] = first.animations;
+	if (!animation?.name) throw new Error("The animation is not in the file");
+	return {
+		artboard: first.name,
+		animation: animation.name,
+		kind: animation.kind,
+		width: Math.max(1, first.width),
+		height: Math.max(1, first.height),
+	};
 }

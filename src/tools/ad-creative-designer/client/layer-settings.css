@@ -83,7 +83,13 @@ div,
 gradient-editor,
 focal-point,
 text-colors,
-label:has(textarea, input:not([type]), button) {
+label:has(
+	textarea,
+	input:not([type]),
+	button,
+	[name="artboard"],
+	[name="animation"]
+) {
 	grid-column: 1 / -1;
 	min-inline-size: 0;
 }

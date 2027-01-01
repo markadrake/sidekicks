@@ -74,7 +74,7 @@ import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
 import "./layer-settings.js";
 import { maxCreatives, platforms, sizeOf, warningFor } from "./platforms.js";
-import { describeRive, isRive } from "./rive-draw.js";
+import { describeRive, isRive, listRive, riveBytes } from "./rive-draw.js";
 import {
 	canvasHeight,
 	canvasWidth,
@@ -394,6 +394,10 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#listen(this.#settings, "ungroup", () => this.#ungroup());
 		this.#settings.colorableOf = (layer) => this.#colorable(layer);
 		this.#settings.playingOf = (layer) => this.#board.isRivePlaying(layer.id);
+		this.#settings.artboardsOf = async ({ fileId }) => {
+			const source = this.#sources.get(fileId);
+			return source ? listRive(riveBytes(source)) : [];
+		};
 		this.#settings.spanOf = (layer) =>
 			this.#spans.get(layer.id) ?? { fps: 0, frames: 0 };
 		this.#listen<RiveLayer>(this.#settings, "playback", (layer) =>

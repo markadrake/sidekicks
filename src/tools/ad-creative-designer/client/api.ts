@@ -5,6 +5,7 @@ export type TextLayer = Schemas["TextLayer"];
 export type ImageLayer = Schemas["ImageLayer"];
 export type GradientLayer = Schemas["GradientLayer"];
 export type RiveLayer = Schemas["RiveLayer"];
+export type RiveArtboard = Schemas["RiveArtboard"];
 export type LineLayer = Schemas["LineLayer"];
 export type BoxLayer = Schemas["BoxLayer"];
 export type Shadow = Schemas["Shadow"];

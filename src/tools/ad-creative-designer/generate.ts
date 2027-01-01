@@ -204,6 +204,25 @@ const film = (input: {
 	return { width, height, seconds, data: await (${base64Of})(blob) };
 })(${JSON.stringify(input)})`;
 
+const list = (data: string) => `(async (data) => {
+	const { listRive, riveBytes } = await import("/tools/ad-creative-designer/client/rive-draw.js");
+	try {
+		return { artboards: await listRive(riveBytes(data)) };
+	} catch {
+		return {};
+	}
+})(${JSON.stringify(data)})`;
+
+export async function riveArtboards(
+	data: string,
+): Promise<Schemas["RiveArtboards"]> {
+	const { artboards } = await withBrowser((evaluate) =>
+		evaluate<Partial<Schemas["RiveArtboards"]>>(list(data)),
+	);
+	if (!artboards) throw new HttpError(400, "The Rive file could not be read");
+	return { artboards };
+}
+
 const slugOf = (title: string) =>
 	title
 		.normalize("NFKD")

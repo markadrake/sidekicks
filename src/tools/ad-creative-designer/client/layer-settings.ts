@@ -6,6 +6,7 @@ import type {
 	ImageLayer,
 	Layer,
 	LineLayer,
+	RiveArtboard,
 	RiveLayer,
 	TextLayer,
 	TypeStyle,
@@ -102,6 +103,7 @@ export class LayerSettings extends HTMLElement {
 	colorableOf: (layer: IconLayer) => boolean = () => false;
 	loadFont: (name: string) => Promise<boolean> = async () => false;
 	playingOf: (layer: RiveLayer) => boolean = () => false;
+	artboardsOf: (layer: RiveLayer) => Promise<RiveArtboard[]> = async () => [];
 	spanOf: (layer: RiveLayer) => { fps: number; frames: number } = () => ({
 		fps: 0,
 		frames: 0,
@@ -1284,6 +1286,7 @@ export class LayerSettings extends HTMLElement {
 			input.title = "Pause on this frame";
 		});
 		return [
+			...this.#riveChoices(layer),
 			group(play, repeat),
 			frame,
 			...placement,
@@ -1296,6 +1299,68 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 		];
+	}
+
+	#riveChoices(layer: RiveLayer): HTMLElement[] {
+		const artboard = document.createElement("select");
+		const animation = document.createElement("select");
+		artboard.name = "artboard";
+		animation.name = "animation";
+		let artboards: RiveArtboard[] = [];
+		let listed: RiveArtboard | undefined;
+		const choose = (board: string, name: string) => {
+			this.dispatchEvent(new CustomEvent("seek", { detail: layer }));
+			layer.artboard = board;
+			layer.animation = name;
+			layer.time = 0;
+			this.#clockTime = undefined;
+			this.#edited();
+		};
+		artboard.addEventListener("input", () => {
+			const next = artboards.find(({ name }) => name === artboard.value);
+			const first = next?.animations[0];
+			if (next && first) choose(next.name, first.name);
+		});
+		animation.addEventListener("input", () =>
+			choose(layer.artboard, animation.value),
+		);
+		const sync = () => {
+			const current = artboards.find(({ name }) => name === layer.artboard);
+			if (current !== listed) {
+				listed = current;
+				const groups = (
+					[
+						["Timelines", "linear"],
+						["State machines", "stateMachine"],
+					] as const
+				).flatMap(([label, kind]) => {
+					const names =
+						current?.animations.filter((item) => item.kind === kind) ?? [];
+					if (!names.length) return [];
+					const options = document.createElement("optgroup");
+					options.label = label;
+					options.append(...names.map(({ name }) => new Option(name)));
+					return [options];
+				});
+				animation.replaceChildren(...groups);
+			}
+			if (!artboards.length) return;
+			artboard.value = layer.artboard;
+			animation.value = layer.animation;
+		};
+		this.#syncs.push(sync);
+		void this.artboardsOf(layer).then((found) => {
+			artboards = found;
+			artboard.replaceChildren(
+				...found.map(({ name, animations }) => {
+					const option = new Option(name);
+					option.disabled = !animations.length;
+					return option;
+				}),
+			);
+			sync();
+		});
+		return [labelled("Artboard", artboard), labelled("Animation", animation)];
 	}
 
 	#imageFields(layer: ImageLayer, placement: HTMLElement[]): HTMLElement[] {

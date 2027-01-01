@@ -11,6 +11,7 @@ import {
 	generateVideo,
 	nameOf,
 	placeholdersOf,
+	riveArtboards,
 } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
 import { iconSvg, searchIcons } from "./icons.ts";
@@ -218,6 +219,13 @@ export const handlers: HandlersFor<operations> = {
 	},
 
 	getImage: ({ id }) => readImage(id),
+	getRiveArtboards: ({ id }) => {
+		const row = selectImage.get(id);
+		if (!row) throw new HttpError(404, "Rive file not found");
+		if (row.media_type !== "application/rive")
+			throw new HttpError(400, `File ${id} is not a Rive file`);
+		return riveArtboards(readImage(id).data);
+	},
 	searchIcons,
 	getIcon: async (request) => ({ svg: await iconSvg(request) }),
 

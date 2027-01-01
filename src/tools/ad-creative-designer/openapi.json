@@ -158,7 +158,7 @@
 		"/api/ad-creative-designer/images": {
 			"post": {
 				"operationId": "uploadImage",
-				"summary": "Store an image or a Rive file for use in a design layer",
+				"summary": "Store an image or a Rive file for use in a design layer. For a Rive file, call getRiveArtboards with the returned id to get the artboard and animation names a rive layer needs",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -176,6 +176,44 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ImageId"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/rive/get": {
+			"post": {
+				"operationId": "getRiveArtboards",
+				"summary": "List the artboards in a stored Rive file, and the timelines and state machines on each, to fill a rive layer's artboard and animation",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImageId"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RiveArtboards"
 								}
 							}
 						}
@@ -1031,12 +1069,12 @@
 					},
 					"artboard": {
 						"type": "string",
-						"description": "Name of the artboard in the file to draw",
+						"description": "Name of the artboard in the file to draw. getRiveArtboards lists the names in a stored file",
 						"minLength": 1
 					},
 					"animation": {
 						"type": "string",
-						"description": "Name of the linear animation or state machine on that artboard to play. Linear animations can be shown at an exact time. State machines play forward from the start.",
+						"description": "Name of the linear animation (timeline) or state machine on that artboard to play. getRiveArtboards lists both. When a timeline and a state machine share a name, the timeline plays. Linear animations can be shown at an exact time. State machines play forward from the start.",
 						"minLength": 1
 					},
 					"repeat": {
@@ -1327,6 +1365,69 @@
 					"id": {
 						"type": "string",
 						"description": "Design id"
+					}
+				}
+			},
+			"RiveArtboards": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["artboards"],
+				"properties": {
+					"artboards": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RiveArtboard"
+						}
+					}
+				}
+			},
+			"RiveArtboard": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "width", "height", "animations"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a rive layer's artboard"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the artboard in the file's own units"
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the artboard in the file's own units"
+					},
+					"animations": {
+						"type": "array",
+						"description": "Timelines first, then state machines",
+						"items": {
+							"$ref": "#/components/schemas/RiveAnimation"
+						}
+					}
+				}
+			},
+			"RiveAnimation": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "kind"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a rive layer's animation"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["linear", "stateMachine"],
+						"description": "linear is a timeline"
+					},
+					"seconds": {
+						"type": "number",
+						"description": "Timelines only: length in seconds, on the same scale as a rive layer's time"
+					},
+					"fps": {
+						"type": "number",
+						"description": "Timelines only: frames per second"
 					}
 				}
 			},
