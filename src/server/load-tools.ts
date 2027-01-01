@@ -7,6 +7,7 @@ import {
 	type Document,
 	type Operation,
 } from "openapi-backend";
+import { describeErrors } from "./describe-errors.ts";
 import { HttpError } from "./tool.ts";
 
 export type Reply = {
@@ -100,9 +101,10 @@ async function loadTool(
 	}
 
 	const api = new OpenAPIBackend({
-		definition,
+		definition: inlineRefs(definition) as Document,
 		strict: true,
 		ignoreTrailingSlashes: false,
+		ajvOpts: { verbose: true },
 	});
 	await api.init();
 	const { handlers = {} } = await import(
@@ -138,7 +140,7 @@ async function loadTool(
 			checked(
 				api,
 				c.operation as Operation,
-				errorReply(400, describe(c.validation.errors)),
+				errorReply(400, describe(c.validation.errors, c.request.requestBody)),
 			),
 		notFound: () => errorReply(404, "Not found"),
 		methodNotAllowed: (c: Context) => {
@@ -151,6 +153,26 @@ async function loadTool(
 	});
 
 	return { name, operations, handle: (request) => api.handleRequest(request) };
+}
+
+function inlineRefs(node: any, root: any = node, open: string[] = []): unknown {
+	if (Array.isArray(node))
+		return node.map((item) => inlineRefs(item, root, open));
+	if (typeof node !== "object" || node === null) return node;
+	const ref = node.$ref;
+	if (typeof ref === "string" && ref.startsWith("#/") && !open.includes(ref)) {
+		const target = ref
+			.slice(2)
+			.split("/")
+			.reduce((parent, key) => parent?.[key], root);
+		if (target !== undefined) return inlineRefs(target, root, [...open, ref]);
+	}
+	return Object.fromEntries(
+		Object.entries(node).map(([key, value]) => [
+			key,
+			inlineRefs(value, root, open),
+		]),
+	);
 }
 
 function buildOperation(
@@ -230,16 +252,16 @@ function buildOperation(
 				operation,
 			);
 			return errors
-				? checked(api, operation, errorReply(400, describe(errors)))
+				? checked(api, operation, errorReply(400, describe(errors, input)))
 				: run(input);
 		},
 	};
 }
 
-const describe = (errors: Context["validation"]["errors"]): string =>
-	(errors ?? [])
-		.map((e) => `${e.instancePath || "request"} ${e.message}`)
-		.join("; ");
+const describe = (
+	errors: Context["validation"]["errors"],
+	body: unknown,
+): string => describeErrors(errors ?? [], body, "/requestBody");
 
 function checked(
 	api: OpenAPIBackend,
@@ -251,7 +273,7 @@ function checked(
 	if (!errors) return { ...reply, body };
 	console.error(
 		`Response of "${operation.operationId}" does not match the spec:`,
-		errors,
+		describeErrors(errors, body),
 	);
 	return errorReply(500, "Response does not match the spec");
 }

@@ -10,38 +10,49 @@
 
 nav {
 	pointer-events: auto;
-	background: var(--colour-surface);
-	color: var(--colour-text);
-	border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
-	border-radius: var(--space-m);
+	background: var(--colour-surface-overlay);
+	color: var(--colour-text-dim);
+	border: 1px solid var(--colour-border);
+	border-radius: var(--radius-pill);
+	box-shadow: var(--shadow-overlay);
 
 	& ul {
 		display: flex;
-		gap: var(--space-s);
+		gap: var(--space-xs);
 		margin: 0;
-		padding: var(--space-s);
+		padding: 0.35rem;
 		list-style: none;
 	}
 
 	& a {
 		display: block;
 		padding: var(--space-s);
-		border-radius: var(--space-s);
+		border-radius: var(--radius-pill);
 		color: inherit;
 
+		&:hover {
+			background: var(--colour-hover);
+			color: var(--colour-text);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--colour-accent);
+			outline-offset: 1px;
+		}
+
 		&[aria-current="page"] {
-			background: var(--colour-accent);
-			color: var(--colour-on-accent);
+			background: var(--colour-selected);
+			color: var(--colour-text);
 		}
 	}
 
 	& svg {
 		display: block;
-		inline-size: 1.5rem;
-		block-size: 1.5rem;
+		inline-size: 1.35rem;
+		block-size: 1.35rem;
 		fill: none;
 		stroke: currentcolor;
-		stroke-width: 2;
+		stroke-width: 1.8;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}

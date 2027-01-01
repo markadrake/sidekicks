@@ -8,7 +8,7 @@
 		"/api/ad-creative-designer/designs": {
 			"get": {
 				"operationId": "listDesigns",
-				"summary": "List saved social media image designs, newest first. Every saved design can be used as a template.",
+				"summary": "List saved social media image designs, newest first, with the creatives each one holds, each with its own platform and ratio, and, where set, its folder, brand id and brand name, so designs can be grouped and filtered without getting each one. Every saved design can be used as a template.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -44,7 +44,7 @@
 			},
 			"post": {
 				"operationId": "saveDesign",
-				"summary": "Save a social media image design. To reuse a design as a template, get it, change it, and save it without its id.",
+				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. Each creative sets its own platform and ratio, so one design can mix them, such as an x 4:5 creative next to a linkedin 1.91:1 one. Set brand to the id of a brand from listBrands to tie the design to it, and folder to a short name to group it with other designs; a folder exists as long as a design names it. Saving replaces the whole design, so send brand and folder again or they are removed. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -158,7 +158,7 @@
 		"/api/ad-creative-designer/images": {
 			"post": {
 				"operationId": "uploadImage",
-				"summary": "Store an image file for use in a design's image layers",
+				"summary": "Store an image or a Rive file for use in a design layer. For a Rive file, call getRiveArtboards with the returned id to get the artboard and animation names a rive layer needs",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -176,6 +176,44 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ImageId"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/rive/get": {
+			"post": {
+				"operationId": "getRiveArtboards",
+				"summary": "List the artboards in a stored Rive file, and the timelines and state machines on each, to fill a rive layer's artboard and animation. Each artboard also lists its named text runs and view model properties with the file's own values, to fill a rive layer's values. Call this before setting values",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImageId"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RiveArtboards"
 								}
 							}
 						}
@@ -231,10 +269,86 @@
 				}
 			}
 		},
+		"/api/ad-creative-designer/icons/search": {
+			"post": {
+				"operationId": "searchIcons",
+				"summary": "Search the Lucide icons or the thesvg.org brand logos by name and title, and Lucide icons also by their other names. Exact matches come first, then the rest in name order. Add one to a design by saving an icon layer with its source and name.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IconSearch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IconResults"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/icons/get": {
+			"post": {
+				"operationId": "getIcon",
+				"summary": "Get the SVG markup of a Lucide icon or a brand logo, as an icon layer draws it. Not needed to add an icon layer to a design.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IconRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IconMarkup"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/ad-creative-designer/palette": {
 			"get": {
 				"operationId": "getPalette",
-				"summary": "Get the saved color palette",
+				"summary": "Get the shared color palette, which is available in every design. A brand's own colors are not part of it; get them with listBrands.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -260,7 +374,7 @@
 			},
 			"post": {
 				"operationId": "savePalette",
-				"summary": "Replace the saved color palette",
+				"summary": "Replace the whole shared color palette, which is available in every design. Colors left out are removed, so send every color to keep. To save one brand's colors use saveBrand, which never touches the shared palette or another brand.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -295,10 +409,242 @@
 				}
 			}
 		},
+		"/api/ad-creative-designer/type-styles": {
+			"get": {
+				"operationId": "getTypeStyles",
+				"summary": "Get the shared type styles, which are available in every design. A brand's own type styles are not part of them; get them with listBrands.",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeStyles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "saveTypeStyles",
+				"summary": "Replace all shared type styles, which are available in every design. Styles left out are removed, so send every style to keep. To save one brand's type styles use saveBrand, which never touches the shared styles or another brand.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TypeStyles"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeStyles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/brands": {
+			"get": {
+				"operationId": "listBrands",
+				"summary": "List the brands with all of their colors, type styles and logo, in name order. A design that names a brand uses that brand's colors and type styles as well as the shared ones from getPalette and getTypeStyles.",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Brands"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "saveBrand",
+				"summary": "Save one brand: its name, colors, type styles and logo. Leave out id to add a brand. Give the id of a saved brand to replace all of it, so get it with listBrands first and send everything to keep. Other brands, the shared palette and the shared type styles are never changed. Names must be unique, without regard to case. To add the logo to a design, save an image layer with the logo as its imageId.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BrandToSave"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Brand"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/brands/delete": {
+			"post": {
+				"operationId": "deleteBrand",
+				"summary": "Permanently delete a brand with its colors and type styles. Its designs are kept and have no brand afterwards.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BrandId"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BrandId"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/fonts": {
+			"get": {
+				"operationId": "listFonts",
+				"summary": "List the fonts installed on the computer",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FontNames"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/fonts/get": {
+			"post": {
+				"operationId": "getFont",
+				"summary": "Get the files of a font that was added to the computer, plus San Francisco and New York. Other fonts that come with macOS have none.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FontName"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FontFiles"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/ad-creative-designer/generate": {
 			"post": {
 				"operationId": "generateImages",
-				"summary": "Fill a saved design's placeholders and create finished image files, one per creative. The design itself is not changed.",
+				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. Each is made in its own platform's size for its ratio, unless platform or ratio is given here. The design itself is not changed. These are still pictures: nothing is animated, and a rive layer is drawn paused on the frame in its time. For a creative with a Rive animation, use generateVideo.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -316,6 +662,44 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/GeneratedImages"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/ad-creative-designer/generate-video": {
+			"post": {
+				"operationId": "generateVideo",
+				"summary": "Film one creative of a saved design as a silent MP4 (H.264) that plays its Rive animations, and save it as a file on this computer. It is the same film as the editor's video download. Use this, not generateImages, whenever a creative has a rive layer. The creative keeps its own platform ratio, and the video is 1080 pixels wide with the ratio setting the height, rounded to even numbers, such as 1080 x 1350 for 4:5. It lasts the longest Rive animation's length times the creative's plays; the creative's medium does not matter. Placeholders are filled first, and the design itself is not changed. It takes longer than generateImages, and longer for a longer animation. A creative with no rive layer that has an animation with a length is refused.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GenerateVideoRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GeneratedVideo"
 								}
 							}
 						}
@@ -364,6 +748,11 @@
 						"description": "Unique within the image",
 						"minLength": 1
 					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
 					"x": {
 						"type": "number",
 						"description": "Left edge before rotation, in canvas units. The canvas is always 1080 units wide."
@@ -384,6 +773,10 @@
 					"text": {
 						"type": "string"
 					},
+					"uppercase": {
+						"type": "boolean",
+						"description": "Draws the text in capitals on the canvas, in images and in videos. text is stored as given, including the text generateImages puts in a placeholder, and parts count characters in that stored text. Some characters are longer in capitals, such as ß, drawn as SS. Off when left out."
+					},
 					"font": {
 						"type": "string",
 						"description": "Name of a font installed on the computer",
@@ -392,6 +785,16 @@
 					"size": {
 						"type": "number",
 						"description": "Font size in canvas units",
+						"minimum": 1
+					},
+					"maxHeight": {
+						"type": "number",
+						"description": "The tallest the text may be, in canvas units. Text that would be taller at size is drawn at the largest font size that fits, down to minSize. size itself is not changed. No limit when left out.",
+						"minimum": 1
+					},
+					"minSize": {
+						"type": "number",
+						"description": "The smallest font size maxHeight may shrink the text to, in canvas units. Half of size when left out. Text that still does not fit is drawn at this size and overflows. No effect without maxHeight or when it is above size.",
 						"minimum": 1
 					},
 					"weight": {
@@ -404,6 +807,17 @@
 						"description": "Hex color, such as #0b6e4f",
 						"pattern": "^#[0-9a-fA-F]{6}$"
 					},
+					"fill": {
+						"description": "A gradient for the text, spanning the whole layer box: its width and the height the text is drawn at, so all lines share one gradient. It paints the characters that have no fill of their own in parts. color is still required: it underlines those characters and is the text color when fill is left out.",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
+					},
 					"align": {
 						"type": "string",
 						"enum": ["left", "center", "right"]
@@ -413,6 +827,10 @@
 						"description": "Multiple of the font size",
 						"minimum": 0.1
 					},
+					"letterSpacing": {
+						"type": "number",
+						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter. For example, 12 is wide tracking for small caps labels, -2 tightens a large headline."
+					},
 					"placeholder": {
 						"type": "string",
 						"description": "Marks the layer as replaceable and names it, such as headline. generateImages fills placeholders by name.",
@@ -421,6 +839,10 @@
 					"lockCenterX": {
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
 					},
 					"lockCenterY": {
 						"type": "boolean",
@@ -450,7 +872,7 @@
 					},
 					"parts": {
 						"type": "array",
-						"description": "Words that do not use the layer's color. Must not overlap. When generateImages replaces the text, a part stays on its words if the new text contains them.",
+						"description": "Runs of characters with their own color or style. Must not overlap, and a run with no fill, bold, italic or underline is left out. When generateImages replaces the text, a part stays on its words if the new text contains them.",
 						"items": {
 							"$ref": "#/components/schemas/TextPart"
 						}
@@ -478,6 +900,11 @@
 					"id": {
 						"type": "string",
 						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
 						"minLength": 1
 					},
 					"x": {
@@ -516,6 +943,10 @@
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
 					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
@@ -549,22 +980,189 @@
 						"minimum": 0,
 						"maximum": 100,
 						"description": "Focal point in the picture, as a percent from its top. Keeps that spot in view when the picture is cropped by its box, up to 100 for the far bottom. 50 when left out."
+					},
+					"radius": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Rounds the corners of the picture, in canvas units. More than half the short side makes a pill. 0 when left out."
+					},
+					"radii": {
+						"type": "array",
+						"minItems": 4,
+						"maxItems": 4,
+						"items": {
+							"type": "number",
+							"minimum": 0
+						},
+						"description": "Rounds each corner of the picture on its own: four numbers in canvas units, in the order top left, top right, bottom right, bottom left, such as [120, 120, 0, 0] for rounded top corners. 0 is a square corner. Used instead of radius, which is then ignored. When two corners on one side add up to more than that side, all four are scaled down together until they fit."
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid. 1 when left out."
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/Shadow"
+					}
+				}
+			},
+			"RiveLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A Rive animation drawn in its box from a stored .riv file. The editor plays it, and a saved design opens paused at time. It has no image-only settings such as blur or focal point. generateVideo films the animation from its beginning as an MP4. generateImages makes still pictures and draws this layer paused on the frame in time.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"height",
+					"rotation",
+					"fileId",
+					"artboard",
+					"animation",
+					"repeat",
+					"time"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["rive"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge before rotation, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge before rotation, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the box in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the box in canvas units",
+						"minimum": 1
+					},
+					"rotation": {
+						"type": "number",
+						"description": "Clockwise degrees around the layer's center"
+					},
+					"fileId": {
+						"type": "string",
+						"description": "Id of the stored .riv file, returned by uploadImage. The stored media type is application/rive and the bytes start with RIVE. An image layer cannot use this id.",
+						"pattern": "^[0-9a-f]{64}$"
+					},
+					"artboard": {
+						"type": "string",
+						"description": "Name of the artboard in the file to draw. getRiveArtboards lists the names in a stored file",
+						"minLength": 1
+					},
+					"animation": {
+						"type": "string",
+						"description": "Name of the linear animation (timeline) or state machine on that artboard to play. getRiveArtboards lists both. When a timeline and a state machine share a name, the timeline plays. Linear animations can be shown at an exact time. State machines play forward from the start.",
+						"minLength": 1
+					},
+					"repeat": {
+						"type": "boolean",
+						"description": "When on, playback starts again at the end. When off, it stops on the last frame. This overrides a one-shot loop stored in the file. A state machine restarts from its beginning."
+					},
+					"time": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Time in seconds where the animation is paused. The editor shows this as a frame number, and setting that frame pauses here. A saved design opens paused here. Playing does not change it until playback is paused or it reaches the end."
+					},
+					"fit": {
+						"type": "string",
+						"enum": [
+							"contain",
+							"cover",
+							"fill",
+							"fitWidth",
+							"fitHeight",
+							"none",
+							"scaleDown"
+						],
+						"description": "How the artboard is placed in the layer's box when their shapes differ. contain, used when left out: the whole artboard shows, with empty space on two sides. cover: fills the box and crops what overflows. fill: stretches the artboard to the box. fitWidth: as wide as the box, whatever that does to the height. fitHeight: as tall as the box, whatever that does to the width. none: the artboard's own size, one of its units to one canvas unit. scaleDown: like contain, but never larger than the artboard's own size. The editor, images and videos draw it the same."
+					},
+					"alignment": {
+						"type": "string",
+						"enum": [
+							"topLeft",
+							"topCenter",
+							"topRight",
+							"centerLeft",
+							"center",
+							"centerRight",
+							"bottomLeft",
+							"bottomCenter",
+							"bottomRight"
+						],
+						"description": "Where the artboard sits in the box when fit leaves empty space or crops. center when left out. With cover in a tall box, centerLeft keeps the left side of a wide animation."
+					},
+					"values": {
+						"type": "array",
+						"description": "Text, numbers, switches and colors to put into the animation in place of the file's own: its named text runs, and the properties of the artboard's default view model. Call getRiveArtboards first: it lists both for each artboard, with the file's own values. Anything not given here keeps the file's own value. The editor, images and videos all use them. A name the artboard does not have is refused when the layer is drawn, such as by generateImages or generateVideo, not when the design is saved. When a name is given twice, the last one counts. To have generateImages or generateVideo fill a text, give that value a placeholder.",
+						"items": {
+							"$ref": "#/components/schemas/RiveValue"
+						}
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
 					}
 				}
 			},
 			"Image": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["background", "layers"],
+				"required": ["platform", "ratio", "background", "layers"],
 				"properties": {
+					"medium": {
+						"type": "string",
+						"enum": ["image", "video"],
+						"description": "image downloads a still picture. video downloads a silent MP4 whose length is the Rive animation's length times plays. image when left out. Switching back to image keeps the Rive layer on the frame in time."
+					},
+					"plays": {
+						"type": "integer",
+						"minimum": 1,
+						"description": "How many times the Rive animation plays in a video. 1 when left out. An image ignores it, and it stays put when the creative is switched back to video."
+					},
 					"name": {
 						"type": "string",
 						"description": "The creative's own name, such as Cover. Shown as Creative and its number when left out.",
 						"minLength": 1
 					},
+					"platform": {
+						"type": "string",
+						"description": "The social network this creative is made for. With ratio it sets the size of the finished image, and it sets the file size limit. Creatives in one design can differ.",
+						"enum": ["x", "linkedin"]
+					},
 					"ratio": {
 						"type": "string",
-						"description": "Leave out to use the design's ratio",
+						"description": "Width to height of this creative. x takes 4:5 (3276 x 4095 pixels), 1:1 (4096 x 4096) and 16:9 (4096 x 2304). linkedin takes 4:5 (2160 x 2700), 1:1 (2160 x 2160), 16:9 (1920 x 1080) and 1.91:1 (1200 x 627). The canvas stays 1080 units wide, so the ratio sets its height.",
 						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"background": {
@@ -585,7 +1183,7 @@
 					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through.",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point or turned at corner points. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow. A group stacks its child layers with a gap, so text that grows or shrinks moves what follows it, or with direction overlay draws them on one spot, as for a button.",
 						"items": {
 							"oneOf": [
 								{
@@ -595,7 +1193,22 @@
 									"$ref": "#/components/schemas/ImageLayer"
 								},
 								{
+									"$ref": "#/components/schemas/RiveLayer"
+								},
+								{
 									"$ref": "#/components/schemas/GradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/LineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/BoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/IconLayer"
+								},
+								{
+									"$ref": "#/components/schemas/GroupLayer"
 								}
 							]
 						}
@@ -609,12 +1222,23 @@
 					"id",
 					"title",
 					"description",
-					"platform",
-					"ratio",
 					"savedAt",
-					"placeholders"
+					"placeholders",
+					"creatives"
 				],
 				"properties": {
+					"folder": {
+						"type": "string",
+						"description": "Folder the design is in, if any"
+					},
+					"brand": {
+						"type": "string",
+						"description": "Id of the design's brand, if any"
+					},
+					"brandName": {
+						"type": "string",
+						"description": "Name of the design's brand, if any"
+					},
 					"id": {
 						"type": "string",
 						"description": "Design id"
@@ -624,15 +1248,6 @@
 					},
 					"description": {
 						"type": "string"
-					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"savedAt": {
 						"type": "string",
@@ -652,11 +1267,47 @@
 								},
 								"kind": {
 									"type": "string",
-									"enum": ["text", "image"]
+									"enum": ["text", "image", "icon"]
+								},
+								"description": {
+									"type": "string",
+									"description": "What the layer is for and how to fill it, if the design says so"
 								},
 								"current": {
 									"type": "string",
-									"description": "The text in the design now, or empty for an image"
+									"description": "The text in the design now, the icon name for an icon, or empty for an image"
+								}
+							}
+						}
+					},
+					"creatives": {
+						"type": "array",
+						"description": "The creatives in the design, in order. Give one's name to generateImages as creative to create only that one.",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "platform", "ratio", "placeholders"],
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "The creative's name, such as Cover. A creative with no name goes by Creative and its number, such as Creative 2."
+								},
+								"platform": {
+									"type": "string",
+									"description": "The platform this creative is made for",
+									"enum": ["x", "linkedin"]
+								},
+								"ratio": {
+									"type": "string",
+									"description": "Width to height of this creative",
+									"enum": ["4:5", "1:1", "16:9", "1.91:1"]
+								},
+								"placeholders": {
+									"type": "array",
+									"description": "Names of the placeholders this creative uses",
+									"items": {
+										"type": "string"
+									}
 								}
 							}
 						}
@@ -666,15 +1317,18 @@
 			"Design": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": [
-					"id",
-					"title",
-					"description",
-					"platform",
-					"ratio",
-					"images"
-				],
+				"required": ["id", "title", "description", "images"],
 				"properties": {
+					"brand": {
+						"type": "string",
+						"description": "Id of the brand the design belongs to, from listBrands. Left out for no brand.",
+						"minLength": 1
+					},
+					"folder": {
+						"type": "string",
+						"description": "Short name of the folder the design is in, as plain text. Designs with the same name share a folder. Left out for no folder.",
+						"minLength": 1
+					},
 					"id": {
 						"type": "string",
 						"description": "Design id"
@@ -688,18 +1342,9 @@
 						"type": "string",
 						"description": "What the design is for and when to use it"
 					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height of every image that does not set its own. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
-					},
 					"images": {
 						"type": "array",
-						"description": "The post's images, in order",
+						"description": "The design's creatives, in order. Each is one finished image with its own name and layers: the slides of a carousel, or a set of layouts to pick from.",
 						"minItems": 1,
 						"maxItems": 20,
 						"items": {
@@ -711,8 +1356,18 @@
 			"DesignToSave": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["title", "description", "platform", "ratio", "images"],
+				"required": ["title", "description", "images"],
 				"properties": {
+					"brand": {
+						"type": "string",
+						"description": "Id of the brand the design belongs to, from listBrands. Left out for no brand.",
+						"minLength": 1
+					},
+					"folder": {
+						"type": "string",
+						"description": "Short name of the folder the design is in, as plain text. Designs with the same name share a folder. Left out for no folder.",
+						"minLength": 1
+					},
 					"id": {
 						"type": "string",
 						"description": "Leave out to save a new design. Give the id of a saved design to replace it."
@@ -726,18 +1381,9 @@
 						"type": "string",
 						"description": "What the design is for and when to use it"
 					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height of every image that does not set its own. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
-					},
 					"images": {
 						"type": "array",
-						"description": "The post's images, in order",
+						"description": "The design's creatives, in order. Each is one finished image with its own name and layers: the slides of a carousel, or a set of layouts to pick from.",
 						"minItems": 1,
 						"maxItems": 20,
 						"items": {
@@ -757,6 +1403,246 @@
 					}
 				}
 			},
+			"RiveValue": {
+				"description": "One value for a rive layer: textRun with text, or property with the one of text, number, boolean or color that matches its type",
+				"oneOf": [
+					{
+						"$ref": "#/components/schemas/RiveRunText"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyText"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyNumber"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyBoolean"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyColor"
+					}
+				]
+			},
+			"RiveRunText": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "The text of a named text run",
+				"required": ["textRun", "text"],
+				"properties": {
+					"textRun": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a text run on the artboard, from getRiveArtboards textRuns"
+					},
+					"text": {
+						"type": "string",
+						"description": "The text to show"
+					},
+					"placeholder": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Marks this text as replaceable and names it, the same as a text layer's placeholder: listDesigns lists it, and generateImages and generateVideo fill it when their values give this name a text. text is what shows until then."
+					}
+				}
+			},
+			"RivePropertyText": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A text property of the view model",
+				"required": ["property", "text"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"text": {
+						"type": "string",
+						"description": "The text to show"
+					},
+					"placeholder": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Marks this text as replaceable and names it, the same as a text layer's placeholder: listDesigns lists it, and generateImages and generateVideo fill it when their values give this name a text. text is what shows until then."
+					}
+				}
+			},
+			"RivePropertyNumber": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A number property of the view model",
+				"required": ["property", "number"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"number": {
+						"type": "number"
+					}
+				}
+			},
+			"RivePropertyBoolean": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A boolean property of the view model",
+				"required": ["property", "boolean"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"boolean": {
+						"type": "boolean"
+					}
+				}
+			},
+			"RivePropertyColor": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A color property of the view model",
+				"required": ["property", "color"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"color": {
+						"type": "string",
+						"pattern": "^#[0-9a-fA-F]{6}$",
+						"description": "Hex color, such as #0b6e4f. The file's own opacity for this property is kept."
+					}
+				}
+			},
+			"RiveArtboards": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["artboards"],
+				"properties": {
+					"artboards": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RiveArtboard"
+						}
+					}
+				}
+			},
+			"RiveArtboard": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"name",
+					"width",
+					"height",
+					"animations",
+					"textRuns",
+					"properties"
+				],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a rive layer's artboard"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the artboard in the file's own units"
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the artboard in the file's own units"
+					},
+					"animations": {
+						"type": "array",
+						"description": "Timelines first, then state machines",
+						"items": {
+							"$ref": "#/components/schemas/RiveAnimation"
+						}
+					},
+					"textRuns": {
+						"type": "array",
+						"description": "The text runs on this artboard that have a name, with the file's own text. Set one with a rive layer's values as textRun. Text runs with no name, and those inside nested artboards, cannot be set and are not listed.",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "text"],
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "Use as a value's textRun"
+								},
+								"text": {
+									"type": "string",
+									"description": "The text the file has now"
+								}
+							}
+						}
+					},
+					"properties": {
+						"type": "array",
+						"description": "The text, number, boolean and color properties of this artboard's default view model. Set one with a rive layer's values as property. Nested view models, lists, enums, triggers, images and artboards are not listed and cannot be set.",
+						"items": {
+							"$ref": "#/components/schemas/RiveProperty"
+						}
+					}
+				}
+			},
+			"RiveProperty": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A view model property. The file's own value is in the field named by type, and is left out when the file gives none.",
+				"required": ["name", "type"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a value's property"
+					},
+					"type": {
+						"type": "string",
+						"enum": ["text", "number", "boolean", "color"],
+						"description": "Which of text, number, boolean or color a value for it takes"
+					},
+					"text": {
+						"type": "string"
+					},
+					"number": {
+						"type": "number"
+					},
+					"boolean": {
+						"type": "boolean"
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color"
+					}
+				}
+			},
+			"RiveAnimation": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "kind"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a rive layer's animation"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["linear", "stateMachine"],
+						"description": "linear is a timeline"
+					},
+					"seconds": {
+						"type": "number",
+						"description": "Timelines only: length in seconds, on the same scale as a rive layer's time"
+					},
+					"fps": {
+						"type": "number",
+						"description": "Timelines only: frames per second"
+					}
+				}
+			},
 			"ImageId": {
 				"type": "object",
 				"additionalProperties": false,
@@ -769,14 +1655,224 @@
 					}
 				}
 			},
+			"IconSearch": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["source"],
+				"properties": {
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"query": {
+						"type": "string",
+						"description": "Text to look for. Left out or empty lists the icons in name order.",
+						"maxLength": 100
+					},
+					"limit": {
+						"type": "integer",
+						"description": "Most icons to return. 30 when left out.",
+						"minimum": 1,
+						"maximum": 100
+					},
+					"previews": {
+						"type": "boolean",
+						"description": "Also return the SVG markup of every icon found, which makes the response much larger. Not needed to store an icon."
+					}
+				}
+			},
+			"IconResults": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["icons"],
+				"properties": {
+					"icons": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Icon"
+						}
+					}
+				}
+			},
+			"Icon": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "title"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Name to give an icon layer"
+					},
+					"title": {
+						"type": "string"
+					},
+					"variants": {
+						"type": "array",
+						"description": "Brand logos only: the variants an icon layer accepts",
+						"items": {
+							"type": "string"
+						}
+					},
+					"hex": {
+						"type": "string",
+						"description": "Brand logos only: the brand color, without #"
+					},
+					"categories": {
+						"type": "array",
+						"description": "Brand logos only",
+						"items": {
+							"type": "string"
+						}
+					},
+					"previews": {
+						"type": "object",
+						"description": "SVG markup by variant, when previews was asked for. A Lucide icon has only default, drawn in black.",
+						"additionalProperties": {
+							"type": "string"
+						}
+					}
+				}
+			},
+			"IconLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A Lucide icon or a brand logo. Its height follows the shape of the icon, so a Lucide icon is square.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"rotation",
+					"source",
+					"name"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["icon"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge before rotation, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge before rotation, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the box in canvas units",
+						"minimum": 1
+					},
+					"rotation": {
+						"type": "number",
+						"description": "Clockwise degrees around the layer's center"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					},
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"name": {
+						"type": "string",
+						"description": "Icon name returned by searchIcons, such as megaphone",
+						"minLength": 1
+					},
+					"variant": {
+						"type": "string",
+						"description": "Brand logos only: one of the variants returned by searchIcons. default when left out.",
+						"minLength": 1
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color the icon takes wherever its SVG uses currentColor: every Lucide icon, and the brand logos made that way. Logos with their own colors or no fill keep their look. Black when left out.",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"strokeWidth": {
+						"type": "number",
+						"minimum": 0.5,
+						"maximum": 3,
+						"description": "Lucide icons only: the stroke width in Lucide's own units, where the icon is 24 units wide, so the stroke scales with the icon. Brand logos ignore it. 2 when left out."
+					},
+					"placeholder": {
+						"type": "string",
+						"description": "Marks the layer as replaceable and names it, such as headline. generateImages fills placeholders by name.",
+						"minLength": 1
+					}
+				}
+			},
+			"IconRequest": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["source", "name"],
+				"properties": {
+					"source": {
+						"type": "string",
+						"description": "lucide is the Lucide interface icons, drawn as strokes. brand is the brand logos from thesvg.org.",
+						"enum": ["lucide", "brand"]
+					},
+					"name": {
+						"type": "string",
+						"description": "Icon name returned by searchIcons, such as megaphone",
+						"minLength": 1
+					},
+					"variant": {
+						"type": "string",
+						"description": "Brand logos only: one of the variants returned by searchIcons. default when left out.",
+						"minLength": 1
+					}
+				}
+			},
+			"IconMarkup": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["svg"],
+				"properties": {
+					"svg": {
+						"type": "string"
+					}
+				}
+			},
 			"ImageFile": {
 				"type": "object",
 				"additionalProperties": false,
+				"description": "An image, or a Rive file. application/rive is a .riv file whose bytes start with RIVE. An image layer cannot point at a Rive file, and a rive layer cannot point at an image.",
 				"required": ["mediaType", "data"],
 				"properties": {
 					"mediaType": {
 						"type": "string",
-						"enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml"]
+						"description": "application/rive is a .riv file whose bytes start with RIVE",
+						"enum": [
+							"image/png",
+							"image/jpeg",
+							"image/webp",
+							"image/svg+xml",
+							"application/rive"
+						]
 					},
 					"data": {
 						"type": "string",
@@ -898,6 +1994,167 @@
 				},
 				"description": "Runs outward from its center; by default to the edge of the ellipse"
 			},
+			"Brand": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "name", "colors", "typeStyles"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Brand id"
+					},
+					"name": {
+						"type": "string",
+						"description": "Unique among brands, without regard to case",
+						"minLength": 1
+					},
+					"colors": {
+						"type": "array",
+						"description": "The brand's own colors, in order",
+						"items": {
+							"$ref": "#/components/schemas/PaletteColor"
+						}
+					},
+					"typeStyles": {
+						"type": "array",
+						"description": "The brand's own type styles, in order",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					},
+					"logo": {
+						"type": "string",
+						"description": "Image id of the logo, as returned by uploadImage. Left out for no logo.",
+						"pattern": "^[0-9a-f]{64}$"
+					}
+				}
+			},
+			"BrandToSave": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name", "colors", "typeStyles"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Leave out to add a new brand. Give the id of a saved brand to replace it."
+					},
+					"name": {
+						"type": "string",
+						"description": "Unique among brands, without regard to case",
+						"minLength": 1
+					},
+					"colors": {
+						"type": "array",
+						"description": "The brand's own colors, in order",
+						"items": {
+							"$ref": "#/components/schemas/PaletteColor"
+						}
+					},
+					"typeStyles": {
+						"type": "array",
+						"description": "The brand's own type styles, in order",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					},
+					"logo": {
+						"type": "string",
+						"description": "Image id of the logo, as returned by uploadImage. Left out for no logo.",
+						"pattern": "^[0-9a-f]{64}$"
+					}
+				}
+			},
+			"BrandId": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Brand id"
+					}
+				}
+			},
+			"Brands": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["brands"],
+				"properties": {
+					"brands": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Brand"
+						}
+					}
+				}
+			},
+			"TypeStyles": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["styles"],
+				"properties": {
+					"styles": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TypeStyle"
+						}
+					}
+				}
+			},
+			"TypeStyle": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A named look for text, either shared by every design or belonging to one brand. It does not include the words, the box, or a fade.",
+				"required": [
+					"name",
+					"font",
+					"weight",
+					"size",
+					"lineHeight",
+					"color",
+					"align"
+				],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Such as Headline",
+						"minLength": 1
+					},
+					"font": {
+						"type": "string",
+						"description": "Name of a font installed on the computer",
+						"minLength": 1
+					},
+					"weight": {
+						"type": "integer",
+						"minimum": 100,
+						"maximum": 900
+					},
+					"size": {
+						"type": "number",
+						"description": "Font size in canvas units",
+						"minimum": 1
+					},
+					"lineHeight": {
+						"type": "number",
+						"description": "Multiple of the font size",
+						"minimum": 0.1
+					},
+					"letterSpacing": {
+						"type": "number",
+						"description": "Kerning: space between all letters, as a percentage of the font size. 0 is normal spacing and is left out. Negative is tighter. For example, 12 is wide tracking for small caps labels, -2 tightens a large headline."
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color, such as #0b6e4f",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"align": {
+						"type": "string",
+						"enum": ["left", "center", "right"]
+					}
+				}
+			},
 			"Palette": {
 				"type": "object",
 				"additionalProperties": false,
@@ -939,12 +2196,17 @@
 					},
 					"text": {
 						"type": "string",
-						"description": "New text, for text layers"
+						"description": "New text, for text layers and the text values of rive layers"
 					},
 					"imageId": {
 						"type": "string",
 						"description": "Image id returned by uploadImage",
 						"pattern": "^[0-9a-f]{64}$"
+					},
+					"icon": {
+						"type": "string",
+						"description": "For icon layers: the name of the icon to show instead, as returned by searchIcons for the layer's source. The layer keeps its source, color and other settings. A brand logo keeps its variant when the new logo has it, and takes the default variant otherwise.",
+						"minLength": 1
 					}
 				}
 			},
@@ -965,12 +2227,22 @@
 					},
 					"platform": {
 						"type": "string",
+						"description": "Makes every creative of this run for this platform instead of its own. A creative whose ratio that platform lacks (1.91:1 on x) is made in 4:5. Leave out to use each creative's own platform.",
 						"enum": ["x", "linkedin"]
 					},
 					"ratio": {
 						"type": "string",
-						"description": "Leave out to use the design's own ratios",
+						"description": "Makes every creative of this run in this ratio instead of its own. Refused if a creative's platform lacks it: 1.91:1 needs linkedin. Leave out to use each creative's own ratio.",
 						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
+					},
+					"creative": {
+						"type": "string",
+						"description": "Name of the one creative to create, such as Cover, from the design's creatives in listDesigns. Upper and lower case do not matter. Leave out to create every creative.",
+						"minLength": 1
+					},
+					"includeData": {
+						"type": "boolean",
+						"description": "Also returns each finished file, for a caller that cannot read path. Over the API it is base64 in data. Over MCP each file comes as a picture after the text, in the same order as images, and data is left out. This can make the response large."
 					}
 				}
 			},
@@ -979,6 +2251,13 @@
 				"additionalProperties": false,
 				"required": ["path", "mediaType", "width", "height", "bytes"],
 				"properties": {
+					"groupChildren": {
+						"type": "array",
+						"description": "Where each layer inside a group was drawn, in canvas units, which are not the image's pixels: the canvas is 1080 units wide. Boxes are before rotation. Children that take no space, being hidden or empty, are left out. Only there when the creative has a group.",
+						"items": {
+							"$ref": "#/components/schemas/GroupChildPosition"
+						}
+					},
 					"path": {
 						"type": "string",
 						"description": "Finished file on this computer"
@@ -995,6 +2274,10 @@
 					},
 					"bytes": {
 						"type": "integer"
+					},
+					"data": {
+						"type": "string",
+						"description": "The finished file, base64 encoded, the same bytes as at path. Only there when includeData is true, and it can be large. Over MCP the file comes as a picture instead."
 					}
 				}
 			},
@@ -1011,6 +2294,75 @@
 					}
 				}
 			},
+			"GenerateVideoRequest": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "values"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Design id"
+					},
+					"creative": {
+						"type": "string",
+						"description": "Name of the one creative to film, such as Cover, from the design's creatives in listDesigns. Upper and lower case do not matter. Required when the design has more than one creative.",
+						"minLength": 1
+					},
+					"values": {
+						"type": "array",
+						"description": "Placeholder values, the same as for generateImages. Empty to film the design as saved.",
+						"items": {
+							"$ref": "#/components/schemas/PlaceholderValue"
+						}
+					},
+					"includeData": {
+						"type": "boolean",
+						"description": "Also returns the finished file, for a caller that cannot read path. Over the API it is base64 in data. Over MCP it comes after the text as an embedded resource, with mimeType video/mp4 and the base64 file in blob, and data is left out. This can make the response very large: up to about 1 MB for each second of video."
+					}
+				}
+			},
+			"GeneratedVideo": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"path",
+					"mediaType",
+					"width",
+					"height",
+					"seconds",
+					"bytes"
+				],
+				"properties": {
+					"path": {
+						"type": "string",
+						"description": "Finished file on this computer"
+					},
+					"mediaType": {
+						"type": "string",
+						"enum": ["video/mp4"]
+					},
+					"width": {
+						"type": "integer",
+						"description": "Pixels"
+					},
+					"height": {
+						"type": "integer",
+						"description": "Pixels"
+					},
+					"seconds": {
+						"type": "number",
+						"description": "How long the video plays"
+					},
+					"bytes": {
+						"type": "integer",
+						"description": "Size of the file"
+					},
+					"data": {
+						"type": "string",
+						"description": "The finished file, base64 encoded, the same bytes as at path. Only there when includeData is true. Over MCP the file comes as an embedded resource instead."
+					}
+				}
+			},
 			"GradientLayer": {
 				"type": "object",
 				"additionalProperties": false,
@@ -1024,6 +2376,11 @@
 					"id": {
 						"type": "string",
 						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
 						"minLength": 1
 					},
 					"x": {
@@ -1058,9 +2415,305 @@
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
 					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
 					"lockCenterY": {
 						"type": "boolean",
 						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"LineLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "One brush stroke. It runs from a start point to an end point, either curved through a middle point or turned at corner points. x and y are the top left of the box that holds the stroke; every point is a distance from that top left. Set the box to hold all the points with room for the thickness. Shuffle picks a new seed and draws the stroke again.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"height",
+					"ax",
+					"ay",
+					"bx",
+					"by",
+					"cx",
+					"cy",
+					"thickness",
+					"roughness",
+					"brush",
+					"seed",
+					"fill"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["line"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge of the stroke's box, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge of the stroke's box, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width of the stroke's box in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height of the stroke's box in canvas units",
+						"minimum": 1
+					},
+					"ax": {
+						"type": "number",
+						"description": "Start point, in canvas units to the right of x"
+					},
+					"ay": {
+						"type": "number",
+						"description": "Start point, in canvas units below y"
+					},
+					"bx": {
+						"type": "number",
+						"description": "End point, in canvas units to the right of x"
+					},
+					"by": {
+						"type": "number",
+						"description": "End point, in canvas units below y"
+					},
+					"cx": {
+						"type": "number",
+						"description": "Point on the middle of the curve, in canvas units to the right of x. The same spot as the start and end midpoint is a straight line. Ignored when points has corner points, but still required."
+					},
+					"cy": {
+						"type": "number",
+						"description": "Point on the middle of the curve, in canvas units below y. Ignored when points has corner points, but still required."
+					},
+					"points": {
+						"type": "array",
+						"description": "Corner points, in order from the start to the end. The stroke runs straight from the start through each one to the end, with a sharp join at every turn, and cx and cy are ignored. Each x and y is a distance from the box's x and y, like ax and ay. Leave out or empty for a single stroke curved through cx and cy. For example, a trace that goes right, turns down, then turns right again: x 100, y 100, width 640, height 340, ax 20, ay 20, points [{\"x\": 320, \"y\": 20}, {\"x\": 320, \"y\": 320}], bx 620, by 320, cx 320, cy 170, thickness 8, roughness 0, brush flat.",
+						"maxItems": 50,
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["x", "y"],
+							"properties": {
+								"x": {
+									"type": "number",
+									"description": "Canvas units to the right of the layer's x"
+								},
+								"y": {
+									"type": "number",
+									"description": "Canvas units below the layer's y"
+								}
+							}
+						}
+					},
+					"thickness": {
+						"type": "number",
+						"description": "Stroke thickness in canvas units",
+						"minimum": 1
+					},
+					"roughness": {
+						"type": "number",
+						"description": "0 is a clean edge. 1 is messy.",
+						"minimum": 0,
+						"maximum": 1
+					},
+					"brush": {
+						"type": "string",
+						"enum": ["flat", "marker", "brush", "ink", "chalk"]
+					},
+					"seed": {
+						"type": "integer",
+						"description": "Picks which version of the stroke to draw. A new number draws a different stroke with the same settings.",
+						"minimum": 1
+					},
+					"fill": {
+						"description": "Solid color, or a gradient along the stroke's box",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/SolidColor"
+							},
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"BoxLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["kind", "id", "x", "y", "width", "height", "rotation"],
+				"description": "A rectangle: a card, pill, frame or bubble. Fill it, outline it, or both.",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["box"]
+					},
+					"id": {
+						"type": "string",
+						"description": "Unique within the image",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"description": "What the layer is for and how to fill or change it, such as: Main headline, 40 characters at most",
+						"minLength": 1
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width in canvas units",
+						"minimum": 1
+					},
+					"height": {
+						"type": "number",
+						"description": "Height in canvas units",
+						"minimum": 1
+					},
+					"rotation": {
+						"type": "number",
+						"description": "Clockwise degrees around the layer's center"
+					},
+					"fill": {
+						"description": "Solid color, or a gradient across the box. Leave out for an outline only.",
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/SolidColor"
+							},
+							{
+								"$ref": "#/components/schemas/LinearGradient"
+							},
+							{
+								"$ref": "#/components/schemas/RadialGradient"
+							}
+						]
+					},
+					"radius": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Corner radius in canvas units. More than half the short side makes a pill. 0 when left out."
+					},
+					"radii": {
+						"type": "array",
+						"minItems": 4,
+						"maxItems": 4,
+						"items": {
+							"type": "number",
+							"minimum": 0
+						},
+						"description": "Rounds each corner of the box on its own: four numbers in canvas units, in the order top left, top right, bottom right, bottom left, such as [120, 120, 0, 0] for rounded top corners. 0 is a square corner. Used instead of radius, which is then ignored. When two corners on one side add up to more than that side, all four are scaled down together until they fit."
+					},
+					"stroke": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["color", "width"],
+						"description": "Outline drawn inside the box's edge. Leave out for none.",
+						"properties": {
+							"color": {
+								"type": "string",
+								"description": "Hex color, such as #0b6e4f",
+								"pattern": "^#[0-9a-fA-F]{6}$"
+							},
+							"width": {
+								"type": "number",
+								"minimum": 1,
+								"description": "Thickness in canvas units"
+							}
+						}
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid. 1 when left out."
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/Shadow"
+					},
+					"lockCenterX": {
+						"type": "boolean",
+						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the layer out of the canvas, images and videos but keeps it in the design"
+					},
+					"lockCenterY": {
+						"type": "boolean",
+						"description": "Keeps the layer centered vertically on the canvas, whatever y is"
+					}
+				}
+			},
+			"Shadow": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["x", "y", "blur", "color", "opacity"],
+				"description": "A drop shadow that follows the shape of what the layer draws and turns with the layer. Leave out for none.",
+				"properties": {
+					"x": {
+						"type": "number",
+						"description": "How far right the shadow falls, in canvas units"
+					},
+					"y": {
+						"type": "number",
+						"description": "How far down the shadow falls, in canvas units"
+					},
+					"blur": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Softness in canvas units"
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color, such as #0b6e4f",
+						"pattern": "^#[0-9a-fA-F]{6}$"
+					},
+					"opacity": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 1,
+						"description": "0 is transparent, 1 is solid"
 					}
 				}
 			},
@@ -1083,8 +2736,8 @@
 			"TextPart": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["start", "end", "fill"],
-				"description": "Words with their own color",
+				"required": ["start", "end"],
+				"description": "A run of characters with its own color or style. Leave the run out when it has none of fill, bold, italic or underline. Leave bold out when it would draw the same weight the layer already draws.",
 				"properties": {
 					"start": {
 						"type": "integer",
@@ -1097,6 +2750,7 @@
 						"description": "Position just after the last character"
 					},
 					"fill": {
+						"description": "Color of these characters. Omit it to keep the layer color, or the layer fill when the layer has one. A gradient spans the box around the whole run, from the left-most to the right-most edge of its lines and from the top of its first line to the bottom of its last, so wrapped lines share one gradient. Adjacent runs with the same fill share one box.",
 						"oneOf": [
 							{
 								"$ref": "#/components/schemas/SolidColor"
@@ -1108,6 +2762,694 @@
 								"$ref": "#/components/schemas/RadialGradient"
 							}
 						]
+					},
+					"bold": {
+						"type": "boolean",
+						"description": "true draws these characters at weight 700. false draws them at weight 400, which can make words regular inside a bold layer. Omit it to follow the layer's weight."
+					},
+					"italic": {
+						"type": "boolean",
+						"description": "true draws these characters in italic. Omit it for upright text."
+					},
+					"underline": {
+						"type": "boolean",
+						"description": "true underlines these characters. Omit it for no underline."
+					}
+				}
+			},
+			"FontNames": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["names"],
+				"properties": {
+					"names": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				}
+			},
+			"FontName": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["name"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"FontFiles": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["files"],
+				"properties": {
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["minWeight", "maxWeight", "data"],
+							"properties": {
+								"minWeight": {
+									"type": "integer"
+								},
+								"maxWeight": {
+									"type": "integer"
+								},
+								"style": {
+									"type": "string",
+									"enum": ["italic"],
+									"description": "This file is the italic face. Omit it for an upright face. Upright text keeps using the upright files."
+								},
+								"data": {
+									"type": "string",
+									"description": "The font file in base64"
+								}
+							}
+						}
+					}
+				}
+			},
+			"ChildTextLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A text layer inside a group: the same as TextLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"rotation",
+					"text",
+					"font",
+					"size",
+					"weight",
+					"color",
+					"align",
+					"lineHeight"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/TextLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/TextLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/TextLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/TextLayer/properties/rotation"
+					},
+					"text": {
+						"$ref": "#/components/schemas/TextLayer/properties/text"
+					},
+					"uppercase": {
+						"$ref": "#/components/schemas/TextLayer/properties/uppercase"
+					},
+					"font": {
+						"$ref": "#/components/schemas/TextLayer/properties/font"
+					},
+					"size": {
+						"$ref": "#/components/schemas/TextLayer/properties/size"
+					},
+					"maxHeight": {
+						"$ref": "#/components/schemas/TextLayer/properties/maxHeight"
+					},
+					"minSize": {
+						"$ref": "#/components/schemas/TextLayer/properties/minSize"
+					},
+					"weight": {
+						"$ref": "#/components/schemas/TextLayer/properties/weight"
+					},
+					"color": {
+						"$ref": "#/components/schemas/TextLayer/properties/color"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/TextLayer/properties/fill"
+					},
+					"align": {
+						"$ref": "#/components/schemas/TextLayer/properties/align"
+					},
+					"lineHeight": {
+						"$ref": "#/components/schemas/TextLayer/properties/lineHeight"
+					},
+					"letterSpacing": {
+						"$ref": "#/components/schemas/TextLayer/properties/letterSpacing"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/TextLayer/properties/placeholder"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/TextLayer/properties/hidden"
+					},
+					"fade": {
+						"$ref": "#/components/schemas/TextLayer/properties/fade"
+					},
+					"parts": {
+						"$ref": "#/components/schemas/TextLayer/properties/parts"
+					}
+				}
+			},
+			"ChildImageLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "An image layer inside a group: the same as ImageLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "rotation", "imageId", "blur"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/ImageLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/ImageLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/ImageLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/ImageLayer/properties/rotation"
+					},
+					"imageId": {
+						"$ref": "#/components/schemas/ImageLayer/properties/imageId"
+					},
+					"blur": {
+						"$ref": "#/components/schemas/ImageLayer/properties/blur"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/ImageLayer/properties/placeholder"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/ImageLayer/properties/hidden"
+					},
+					"height": {
+						"$ref": "#/components/schemas/ImageLayer/properties/height"
+					},
+					"fit": {
+						"$ref": "#/components/schemas/ImageLayer/properties/fit"
+					},
+					"focusX": {
+						"$ref": "#/components/schemas/ImageLayer/properties/focusX"
+					},
+					"focusY": {
+						"$ref": "#/components/schemas/ImageLayer/properties/focusY"
+					},
+					"radius": {
+						"$ref": "#/components/schemas/ImageLayer/properties/radius"
+					},
+					"radii": {
+						"$ref": "#/components/schemas/ImageLayer/properties/radii"
+					},
+					"opacity": {
+						"$ref": "#/components/schemas/ImageLayer/properties/opacity"
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/ImageLayer/properties/shadow"
+					}
+				}
+			},
+			"ChildRiveLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A rive layer inside a group: the same as RiveLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"height",
+					"rotation",
+					"fileId",
+					"artboard",
+					"animation",
+					"repeat",
+					"time"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/RiveLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/RiveLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/RiveLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/RiveLayer/properties/height"
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/RiveLayer/properties/rotation"
+					},
+					"fileId": {
+						"$ref": "#/components/schemas/RiveLayer/properties/fileId"
+					},
+					"artboard": {
+						"$ref": "#/components/schemas/RiveLayer/properties/artboard"
+					},
+					"animation": {
+						"$ref": "#/components/schemas/RiveLayer/properties/animation"
+					},
+					"repeat": {
+						"$ref": "#/components/schemas/RiveLayer/properties/repeat"
+					},
+					"time": {
+						"$ref": "#/components/schemas/RiveLayer/properties/time"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/RiveLayer/properties/hidden"
+					},
+					"fit": {
+						"$ref": "#/components/schemas/RiveLayer/properties/fit"
+					},
+					"alignment": {
+						"$ref": "#/components/schemas/RiveLayer/properties/alignment"
+					},
+					"values": {
+						"$ref": "#/components/schemas/RiveLayer/properties/values"
+					}
+				}
+			},
+			"ChildGradientLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A gradient layer inside a group: the same as GradientLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "height", "gradient"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/GradientLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/GradientLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/GradientLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/GradientLayer/properties/height"
+					},
+					"gradient": {
+						"$ref": "#/components/schemas/GradientLayer/properties/gradient"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/GradientLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildLineLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A line layer inside a group: the same as LineLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"width",
+					"height",
+					"ax",
+					"ay",
+					"bx",
+					"by",
+					"cx",
+					"cy",
+					"thickness",
+					"roughness",
+					"brush",
+					"seed",
+					"fill"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/LineLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/LineLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/LineLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width of the stroke's box in canvas units. Always needed, even in a vertical or overlay group, because the points are set against it."
+					},
+					"height": {
+						"$ref": "#/components/schemas/LineLayer/properties/height"
+					},
+					"ax": {
+						"$ref": "#/components/schemas/LineLayer/properties/ax"
+					},
+					"ay": {
+						"$ref": "#/components/schemas/LineLayer/properties/ay"
+					},
+					"bx": {
+						"$ref": "#/components/schemas/LineLayer/properties/bx"
+					},
+					"by": {
+						"$ref": "#/components/schemas/LineLayer/properties/by"
+					},
+					"cx": {
+						"$ref": "#/components/schemas/LineLayer/properties/cx"
+					},
+					"cy": {
+						"$ref": "#/components/schemas/LineLayer/properties/cy"
+					},
+					"points": {
+						"$ref": "#/components/schemas/LineLayer/properties/points"
+					},
+					"thickness": {
+						"$ref": "#/components/schemas/LineLayer/properties/thickness"
+					},
+					"roughness": {
+						"$ref": "#/components/schemas/LineLayer/properties/roughness"
+					},
+					"brush": {
+						"$ref": "#/components/schemas/LineLayer/properties/brush"
+					},
+					"seed": {
+						"$ref": "#/components/schemas/LineLayer/properties/seed"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/LineLayer/properties/fill"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/LineLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildBoxLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A box layer inside a group: the same as BoxLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "height", "rotation"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/BoxLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/BoxLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/BoxLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/BoxLayer/properties/height"
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/BoxLayer/properties/rotation"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/BoxLayer/properties/fill"
+					},
+					"radius": {
+						"$ref": "#/components/schemas/BoxLayer/properties/radius"
+					},
+					"radii": {
+						"$ref": "#/components/schemas/BoxLayer/properties/radii"
+					},
+					"stroke": {
+						"$ref": "#/components/schemas/BoxLayer/properties/stroke"
+					},
+					"opacity": {
+						"$ref": "#/components/schemas/BoxLayer/properties/opacity"
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/BoxLayer/properties/shadow"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/BoxLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildIconLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "An icon layer inside a group: the same as IconLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "rotation", "source", "name"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/IconLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/IconLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/IconLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/IconLayer/properties/rotation"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/IconLayer/properties/hidden"
+					},
+					"source": {
+						"$ref": "#/components/schemas/IconLayer/properties/source"
+					},
+					"name": {
+						"$ref": "#/components/schemas/IconLayer/properties/name"
+					},
+					"variant": {
+						"$ref": "#/components/schemas/IconLayer/properties/variant"
+					},
+					"color": {
+						"$ref": "#/components/schemas/IconLayer/properties/color"
+					},
+					"strokeWidth": {
+						"$ref": "#/components/schemas/IconLayer/properties/strokeWidth"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/IconLayer/properties/placeholder"
+					}
+				}
+			},
+			"ChildGroupLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A group inside a group, such as a row of icons in a vertical stack. It works like GroupLayer, has no x or y, and cannot hold another group.",
+				"required": ["kind", "id", "direction", "children"],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["group"]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Unique within the image, counting the layers inside groups"
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1,
+						"description": "What the group is for and how to fill or change it"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the outer group's width. An overlay group is as wide as its widest child, and this is only the width a child without one takes. Needed in a horizontal group."
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["vertical", "horizontal", "overlay"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right, overlay draws them all in the same spot, each over the ones before it, such as a label on a pill box"
+					},
+					"gap": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Space between neighboring children, in canvas units. Needed in a vertical or horizontal group. An overlay group ignores it: leave it out."
+					},
+					"align": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Needed in a vertical or horizontal group, where it is the cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child. In an overlay group: left, center or right within the width of its widest child, center when left out."
+					},
+					"alignY": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Only for an overlay group: top, middle or bottom within the height of its tallest child, center when left out. Vertical and horizontal groups ignore it."
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the group and everything in it out of the canvas, images and videos but keeps it in the design"
+					},
+					"children": {
+						"type": "array",
+						"minItems": 1,
+						"description": "In stacking order: top to bottom, or left to right. In an overlay group: back to front, so the last child is on top. Groups are not allowed here.",
+						"items": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/ChildTextLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildImageLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildRiveLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildLineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildBoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildIconLayer"
+								}
+							]
+						}
+					}
+				}
+			},
+			"GroupLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "Stacks its children vertically or horizontally with a gap, or with direction overlay on top of each other in one spot, starting at x, y. Its height follows from its contents. Each child takes the size it is drawn at: text after line wrapping and maxHeight shrinking, so longer or shorter text moves everything after it. Children have no x or y. An overlay group is as wide as its widest child and as tall as its tallest, after text wrapping and maxHeight shrinking, and align and alignY place each smaller child inside that, both centered when left out. So its own width field is not its size: it is only the width a child without one takes. Nothing is stretched or grown to fit, so a pill box does not grow with its label. In a vertical or horizontal group an overlay group moves as one item of that size. A vertical or horizontal group inside an overlay group is as wide as its width, or the overlay group's when it has none. A hidden child, and a text child with no text, take no space and no gap, as does a nested group with nothing to show. A rotated child turns around its center without changing the space it takes. There is no padding, wrapping or space between; in a horizontal group, children past the right edge stay in one row. generateImages reports where each child ended up. One level of nesting is allowed: a child can be a group, but that group cannot hold a group. Example of a button, a pill box with its label centered on it, that moves down as one item when the headline above it wraps onto more lines. Give the label its own align center, and list the box first so the label is drawn over it: {\"kind\": \"group\", \"id\": \"stack\", \"x\": 80, \"y\": 200, \"width\": 920, \"direction\": \"vertical\", \"gap\": 32, \"align\": \"start\", \"children\": [{\"kind\": \"text\", \"id\": \"headline\", \"rotation\": 0, \"text\": \"Ship faster\", \"font\": \"Helvetica\", \"size\": 80, \"weight\": 700, \"color\": \"#111111\", \"align\": \"left\", \"lineHeight\": 1.1}, {\"kind\": \"group\", \"id\": \"button\", \"direction\": \"overlay\", \"width\": 320, \"children\": [{\"kind\": \"box\", \"id\": \"pill\", \"height\": 96, \"rotation\": 0, \"radius\": 48, \"fill\": {\"kind\": \"solid\", \"color\": \"#0b6e4f\"}}, {\"kind\": \"text\", \"id\": \"label\", \"rotation\": 0, \"text\": \"Sign up\", \"font\": \"Helvetica\", \"size\": 36, \"weight\": 700, \"color\": \"#ffffff\", \"align\": \"center\", \"lineHeight\": 1.2}]}]}",
+				"required": ["kind", "id", "x", "y", "width", "direction", "children"],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["group"]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Unique within the image, counting the layers inside groups"
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1,
+						"description": "What the group is for and how to fill or change it"
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. In a vertical group it is the default width of each child and the space align works within. In an overlay group it is only the default width of each child. A horizontal group starts at x and can be wider or narrower than its children."
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["vertical", "horizontal", "overlay"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right, overlay draws them all in the same spot, each over the ones before it, such as a label on a pill box"
+					},
+					"gap": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Space between neighboring children, in canvas units. Needed in a vertical or horizontal group. An overlay group ignores it: leave it out."
+					},
+					"align": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Needed in a vertical or horizontal group, where it is the cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child. In an overlay group: left, center or right within the width of its widest child, center when left out."
+					},
+					"alignY": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Only for an overlay group: top, middle or bottom within the height of its tallest child, center when left out. Vertical and horizontal groups ignore it."
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the group and everything in it out of the canvas, images and videos but keeps it in the design"
+					},
+					"children": {
+						"type": "array",
+						"minItems": 1,
+						"description": "In stacking order: top to bottom, or left to right. In an overlay group: back to front, so the last child is on top.",
+						"items": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/ChildTextLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildImageLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildRiveLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildLineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildBoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildIconLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGroupLayer"
+								}
+							]
+						}
+					}
+				}
+			},
+			"GroupChildPosition": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "groupId", "x", "y", "width", "height"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Id of the child layer"
+					},
+					"groupId": {
+						"type": "string",
+						"description": "Id of the group that holds it directly"
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units"
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width in canvas units"
+					},
+					"height": {
+						"type": "number",
+						"description": "Height in canvas units, as drawn"
 					}
 				}
 			}

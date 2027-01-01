@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
+const checkout = fileURLToPath(new URL("../../", import.meta.url));
+const mainFolder = checkout.split("/.worktrees/")[0]!;
 const file =
-	process.env.SIDEKICKS_DB ??
-	fileURLToPath(new URL("../../data/sidekicks.db", import.meta.url));
+	process.env.SIDEKICKS_DB ?? join(mainFolder, "data", "sidekicks.db");
 if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
 
 export const database = new DatabaseSync(file);

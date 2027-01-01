@@ -2,7 +2,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-s);
-	font-size: 0.85rem;
+	font-size: var(--font-size-s);
+	color: var(--colour-text-dim);
 }
 
 p {
@@ -11,14 +12,33 @@ p {
 	white-space: nowrap;
 }
 
-nav {
+div[popover]:not(:popover-open) {
+	display: none;
+}
+
+div[popover]:popover-open {
 	display: grid;
-	grid-template-columns: repeat(4, auto);
+	gap: 0.25rem;
+	inline-size: max-content;
+	max-inline-size: calc(100vw - 1rem);
+	padding: 0.35rem;
+}
+
+div[popover] nav {
+	display: flex;
+	flex-wrap: wrap;
 	gap: 0.25rem;
 
-	& [aria-pressed="true"] {
-		background: var(--colour-accent);
-		color: var(--colour-on-accent);
+	& button {
+		display: inline-block;
+		inline-size: auto;
+		border-color: var(--colour-border);
+		text-align: center;
+	}
+
+	& button[aria-pressed="true"] {
+		border-color: var(--colour-border-strong);
+		background: var(--colour-selected);
 	}
 }
 

@@ -125,6 +125,34 @@ export function toCss(gradient: Gradient, box: Box): string {
 	)})`;
 }
 
+export function toCssWithin(
+	gradient: Gradient,
+	box: Box,
+	part: Box & Point,
+): string {
+	if (gradient.kind === "radial") {
+		const { centerX = 50, centerY = 50, reach = 100 } = gradient;
+		const x = (box.width * centerX) / 100 - part.x;
+		const y = (box.height * centerY) / 100 - part.y;
+		const size = `${(box.width * reach) / 200}px ${(box.height * reach) / 200}px`;
+		const stops = [...gradient.stops]
+			.sort((a, b) => a.position - b.position)
+			.map(
+				({ color, opacity, position }) => `${hex(color, opacity)} ${position}%`,
+			)
+			.join(", ");
+		return `radial-gradient(${size} at ${x}px ${y}px, ${stops})`;
+	}
+	const { start, end } = lineOf(gradient, box);
+	const line = {
+		startX: percent(start.x - part.x, part.width),
+		startY: percent(start.y - part.y, part.height),
+		endX: percent(end.x - part.x, part.width),
+		endY: percent(end.y - part.y, part.height),
+	};
+	return toCss({ ...gradient, line }, part);
+}
+
 export const hex = (color: string, opacity: number) =>
 	`${color}${Math.round(opacity * 255)
 		.toString(16)

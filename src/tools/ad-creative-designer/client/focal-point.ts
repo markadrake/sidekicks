@@ -85,7 +85,15 @@ export class FocalPoint extends HTMLElement {
 		});
 	}
 
-	show(layer: ImageLayer, source: string, height: number): void {
+	#width = 0;
+
+	show(
+		layer: ImageLayer,
+		source: string,
+		height: number,
+		width = layer.width,
+	): void {
+		this.#width = width;
 		this.#layer = layer;
 		this.#height = height;
 		if (this.#picture.getAttribute("src") !== source)
@@ -104,7 +112,7 @@ export class FocalPoint extends HTMLElement {
 		let width = 100;
 		let height = 100;
 		if (layer && naturalWidth && this.#height && layer.fit !== "contain") {
-			const shape = layer.width / this.#height;
+			const shape = this.#width / this.#height;
 			const pictureShape = naturalWidth / naturalHeight;
 			width = Math.min(100, (shape / pictureShape) * 100);
 			height = Math.min(100, (pictureShape / shape) * 100);

@@ -1,38 +1,68 @@
 import type { PaletteColor } from "./api.js";
 import { button, find, shadow } from "./element.js";
 
+const editor = `<p>No saved colors yet.</p><ul></ul>
+	<form>
+		<input type="color" name="color" value="#0b6e4f" aria-label="New color">
+		<input name="name" placeholder="Name" aria-label="Color name" autocomplete="off" required>
+		<button>Add</button>
+	</form>`;
+
+type Swatches = {
+	event: string;
+	section: HTMLElement;
+	colors: PaletteColor[];
+};
+
 export class ColorPalette extends HTMLElement {
 	#root = shadow(
 		this,
 		"color-palette.css",
-		`<section hidden><h2>Found in creative</h2><menu></menu></section>
-		<h2>Colors</h2><p>No saved colors yet.</p><ul></ul>
-		<form>
-			<input type="color" name="color" value="#0b6e4f" aria-label="New color">
-			<input name="name" placeholder="Name" aria-label="Color name" autocomplete="off" required>
-			<button>Add</button>
-		</form>`,
+		`<section data-found hidden><h2>Found in creative</h2><menu></menu></section>
+		<section data-brand hidden><h2></h2>${editor}</section>
+		<section data-shared><h2>Colors</h2>${editor}</section>`,
 	);
-	#colors: PaletteColor[] = [];
+	#shared: Swatches = {
+		event: "change",
+		section: find(this.#root, "[data-shared]"),
+		colors: [],
+	};
+	#brand: Swatches = {
+		event: "brand-change",
+		section: find(this.#root, "[data-brand]"),
+		colors: [],
+	};
 
 	constructor() {
 		super();
-		const form = find<HTMLFormElement>(this.#root, "form");
-		const color = find<HTMLInputElement>(form, '[name="color"]');
-		const name = find<HTMLInputElement>(form, '[name="name"]');
-		form.addEventListener("submit", (event) => {
-			event.preventDefault();
-			const added = { name: name.value.trim(), color: color.value };
-			if (!added.name) return;
-			name.value = "";
-			this.#change([...this.#colors, added]);
-		});
+		for (const swatches of [this.#brand, this.#shared]) {
+			const form = find<HTMLFormElement>(swatches.section, "form");
+			const color = find<HTMLInputElement>(form, '[name="color"]');
+			const name = find<HTMLInputElement>(form, '[name="name"]');
+			form.addEventListener("submit", (event) => {
+				event.preventDefault();
+				const added = { name: name.value.trim(), color: color.value };
+				if (!added.name) return;
+				name.value = "";
+				this.#change(swatches, [...swatches.colors, added]);
+			});
+		}
 	}
 
 	show(colors: PaletteColor[]): void {
-		this.#colors = colors;
-		find(this.#root, "p").hidden = colors.length > 0;
-		find(this.#root, "ul").replaceChildren(
+		this.#render(this.#shared, colors);
+	}
+
+	showBrand(brand?: { name: string; colors: PaletteColor[] }): void {
+		this.#brand.section.hidden = !brand;
+		find(this.#brand.section, "h2").textContent = brand?.name ?? "";
+		this.#render(this.#brand, brand?.colors ?? []);
+	}
+
+	#render(swatches: Swatches, colors: PaletteColor[]): void {
+		swatches.colors = colors;
+		find(swatches.section, "p").hidden = colors.length > 0;
+		find(swatches.section, "ul").replaceChildren(
 			...colors.map((entry, index) => {
 				const swatch = this.#swatch(
 					entry.color,
@@ -47,7 +77,10 @@ export class ColorPalette extends HTMLElement {
 				item.append(
 					swatch,
 					button("✕", `Remove ${entry.name}`, () =>
-						this.#change(this.#colors.filter((_, at) => at !== index)),
+						this.#change(
+							swatches,
+							swatches.colors.filter((_, at) => at !== index),
+						),
 					),
 				);
 				return item;
@@ -56,7 +89,7 @@ export class ColorPalette extends HTMLElement {
 	}
 
 	showFound(colors: string[]): void {
-		find(this.#root, "section").hidden = colors.length === 0;
+		find(this.#root, "[data-found]").hidden = colors.length === 0;
 		find(this.#root, "menu").replaceChildren(
 			...colors.map((color) => {
 				const swatch = this.#swatch(color, `Use ${color}`);
@@ -77,9 +110,9 @@ export class ColorPalette extends HTMLElement {
 		return swatch;
 	}
 
-	#change(colors: PaletteColor[]): void {
-		this.show(colors);
-		this.dispatchEvent(new CustomEvent("change", { detail: colors }));
+	#change(swatches: Swatches, colors: PaletteColor[]): void {
+		this.#render(swatches, colors);
+		this.dispatchEvent(new CustomEvent(swatches.event, { detail: colors }));
 	}
 }
 

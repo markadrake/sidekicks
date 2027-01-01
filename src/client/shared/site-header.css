@@ -5,8 +5,9 @@
 
 header {
 	padding: var(--space-m);
-	background: var(--colour-accent);
-	color: var(--colour-on-accent);
+	background: var(--colour-surface-raised);
+	color: var(--colour-text);
+	border-radius: var(--radius-m);
 
 	& p {
 		margin: 0;

@@ -1,0 +1,50 @@
+:host {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: var(--space-s);
+	inline-size: 16rem;
+	border: 1px solid var(--colour-border);
+	border-radius: var(--radius-l);
+	background: var(--colour-surface-overlay);
+	color: var(--colour-text);
+	font-size: var(--font-size-m);
+	box-shadow: var(--shadow-overlay);
+}
+
+form {
+	display: grid;
+	gap: var(--space-s);
+}
+
+ul {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.25rem;
+}
+
+li button {
+	display: grid;
+	justify-items: center;
+	gap: 0.35rem;
+	inline-size: 100%;
+	padding: 0.75rem 0.25rem;
+	border-color: transparent;
+	border-radius: var(--radius-m);
+	background: transparent;
+
+	& svg {
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
+		stroke-width: 1.5;
+	}
+}
+
+p {
+	padding: var(--space-s);
+	color: var(--colour-text-dim);
+}
+
+[hidden] {
+	display: none;
+}

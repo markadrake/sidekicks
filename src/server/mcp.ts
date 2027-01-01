@@ -5,7 +5,60 @@ import {
 	Server,
 } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
+import { pathToFileURL } from "node:url";
 import type { ApiOperation } from "./load-tools.ts";
+
+type JsonSchema = {
+	properties?: Record<string, JsonSchema>;
+	required?: string[];
+	items?: JsonSchema;
+};
+type Attachment =
+	| { type: "image"; data: string; mimeType: string }
+	| {
+			type: "resource";
+			resource: { uri: string; mimeType: string; blob: string };
+	  };
+
+const pictureTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+function withoutPictures(
+	value: unknown,
+	schema: JsonSchema | undefined,
+	found: Attachment[],
+): unknown {
+	if (Array.isArray(value))
+		return value.map((item) => withoutPictures(item, schema?.items, found));
+	if (typeof value !== "object" || value === null) return value;
+	const { data, mediaType, path } = value as Record<string, unknown>;
+	const picture =
+		typeof data === "string" &&
+		typeof mediaType === "string" &&
+		pictureTypes.includes(mediaType) &&
+		!schema?.required?.includes("data");
+	if (picture) found.push({ type: "image", data, mimeType: mediaType });
+	const video =
+		typeof data === "string" &&
+		mediaType === "video/mp4" &&
+		typeof path === "string";
+	if (video)
+		found.push({
+			type: "resource",
+			resource: {
+				uri: pathToFileURL(path).href,
+				mimeType: mediaType,
+				blob: data,
+			},
+		});
+	return Object.fromEntries(
+		Object.entries(value)
+			.filter(([key]) => !((picture || video) && key === "data"))
+			.map(([key, inner]) => [
+				key,
+				withoutPictures(inner, schema?.properties?.[key], found),
+			]),
+	);
+}
 
 export function mcpHandler(
 	operations: ApiOperation[],
@@ -48,10 +101,19 @@ export function mcpHandler(
 							],
 							isError: true,
 						};
+					const attachments: Attachment[] = [];
+					const rest = withoutPictures(
+						body,
+						operation.outputSchema as JsonSchema | undefined,
+						attachments,
+					);
 					return {
-						content: [{ type: "text", text: JSON.stringify(body) }],
+						content: [
+							{ type: "text", text: JSON.stringify(rest) },
+							...attachments,
+						],
 						structuredContent: operation.outputSchema
-							? (body as Record<string, unknown>)
+							? (rest as Record<string, unknown>)
 							: undefined,
 					};
 				});

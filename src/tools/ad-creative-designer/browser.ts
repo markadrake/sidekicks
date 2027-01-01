@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 import { HttpError } from "../../server/tool.ts";
 
 const dist = fileURLToPath(new URL("../../../dist/", import.meta.url));
+const rivePackage = fileURLToPath(
+	new URL("../../../node_modules/@rive-app/webgl2-advanced/", import.meta.url),
+);
 const origin = "https://sidekicks.invalid";
 const timeout = 45_000;
 
@@ -39,22 +42,37 @@ type Message = {
 	sessionId?: string;
 };
 
+function contained(root: string, name: string): string | undefined {
+	const candidate = join(root, name);
+	const prefix = root.endsWith("/") ? root : `${root}/`;
+	return candidate.startsWith(prefix) ? candidate : undefined;
+}
+
 async function serve(url: string) {
-	const path = join(dist, new URL(url).pathname);
-	const found =
-		path.startsWith(dist) && path.endsWith(".js")
-			? await readFile(path).catch(() => undefined)
-			: undefined;
-	const page = new URL(url).pathname === "/";
+	const pathname = new URL(url).pathname;
+	const page = pathname === "/";
+	const vendor = pathname.startsWith("/vendor/rive/")
+		? contained(rivePackage, pathname.slice("/vendor/rive/".length))
+		: undefined;
+	const script = join(dist, pathname);
+	const path = vendor ?? (script.startsWith(dist) ? script : undefined);
+	const allowed =
+		path !== undefined &&
+		(vendor
+			? path.endsWith(".mjs") || path.endsWith(".wasm")
+			: path.endsWith(".js"));
+	const found = allowed
+		? await readFile(path).catch(() => undefined)
+		: undefined;
 	const body = page ? Buffer.from("<!doctype html>") : found;
+	const type = page
+		? "text/html"
+		: path?.endsWith(".wasm")
+			? "application/wasm"
+			: "text/javascript";
 	return {
 		responseCode: body ? 200 : 404,
-		responseHeaders: [
-			{
-				name: "content-type",
-				value: page ? "text/html" : "text/javascript",
-			},
-		],
+		responseHeaders: [{ name: "content-type", value: type }],
 		body: body?.toString("base64") ?? "",
 	};
 }
@@ -111,6 +129,7 @@ async function connect(url: string) {
 
 export async function withBrowser<Result>(
 	use: (evaluate: Evaluate) => Promise<Result>,
+	limit = timeout,
 ): Promise<Result> {
 	const executable = findBrowser();
 	if (!executable)
@@ -193,7 +212,7 @@ export async function withBrowser<Result>(
 	try {
 		return await Promise.race([
 			drive(),
-			sleep(timeout, undefined, { signal: timer.signal }).then(() => {
+			sleep(limit, undefined, { signal: timer.signal }).then(() => {
 				throw new HttpError(
 					500,
 					"The browser took too long to draw the images",

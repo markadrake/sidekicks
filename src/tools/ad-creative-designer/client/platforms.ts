@@ -1,19 +1,21 @@
-import type { Design, DesignImage } from "./api.js";
+import type { DesignImage } from "./api.js";
+
+type Sized = Pick<DesignImage, "platform" | "ratio">;
 
 export type Size = { width: number; height: number };
 type Platform = {
 	label: string;
 	maxBytes: number;
-	maxImages: number;
-	severalImages: { ratios: Design["ratio"][]; warning: string };
-	sizes: Partial<Record<Design["ratio"], Size>>;
+	severalImages: { ratios: Sized["ratio"][]; warning: string };
+	sizes: Partial<Record<Sized["ratio"], Size>>;
 };
 
-export const platforms: Record<Design["platform"], Platform> = {
+export const maxCreatives = 20;
+
+export const platforms: Record<Sized["platform"], Platform> = {
 	x: {
 		label: "X",
 		maxBytes: 5_000_000,
-		maxImages: 20,
 		severalImages: {
 			ratios: ["4:5", "1:1", "16:9"],
 			warning:
@@ -28,7 +30,6 @@ export const platforms: Record<Design["platform"], Platform> = {
 	linkedin: {
 		label: "LinkedIn",
 		maxBytes: 5_000_000,
-		maxImages: 20,
 		severalImages: {
 			ratios: ["4:5", "1:1"],
 			warning:
@@ -43,22 +44,30 @@ export const platforms: Record<Design["platform"], Platform> = {
 	},
 };
 
-export const ratioOf = (design: Design, image: DesignImage) =>
-	image.ratio ?? design.ratio;
+export const longestEdge = Math.max(
+	...Object.values(platforms).flatMap((platform) =>
+		Object.values(platform.sizes).flatMap((size) =>
+			size ? [size.width, size.height] : [],
+		),
+	),
+);
 
-export function sizeOf(design: Design, image: DesignImage): Size {
-	const ratio = ratioOf(design, image);
-	const size = platforms[design.platform].sizes[ratio];
-	if (!size)
-		throw new Error(`${ratio} is not available for ${design.platform}`);
+export function sizeOf({ platform, ratio }: Sized): Size {
+	const size = platforms[platform].sizes[ratio];
+	if (!size) throw new Error(`${ratio} is not available for ${platform}`);
 	return size;
 }
 
-export function warningFor(design: Design): string {
-	if (design.images.length === 1) return "";
-	const { ratios, warning } = platforms[design.platform].severalImages;
-	const used = new Set(design.images.map((image) => ratioOf(design, image)));
-	return used.size > 1 || [...used].some((ratio) => !ratios.includes(ratio))
-		? warning
-		: "";
+export function warningFor(images: Sized[]): string {
+	return Object.entries(platforms)
+		.flatMap(([name, { severalImages }]) => {
+			const own = images.filter((image) => image.platform === name);
+			if (own.length < 2) return [];
+			const { ratios, warning } = severalImages;
+			const used = new Set(own.map((image) => image.ratio));
+			return used.size > 1 || [...used].some((ratio) => !ratios.includes(ratio))
+				? [warning]
+				: [];
+		})
+		.join(" ");
 }
