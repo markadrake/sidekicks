@@ -159,7 +159,7 @@ function grouped(layer: Layer, box: { width: number; height: number }) {
 		delete child.fullWidth;
 		delete child.fullHeight;
 	}
-	child.width = box.width;
+	if (layer.kind !== "group") child.width = box.width;
 	return child as ChildItem;
 }
 
@@ -1134,6 +1134,8 @@ class AdCreativeDesigner extends HTMLElement {
 		if (group?.kind !== "group") return;
 		const freed = (group.children as Layer[]).map((child) => {
 			const layer = this.#freed(child);
+			if (layer.kind === "group")
+				layer.width = (child as GroupLayer).width ?? group.width;
 			if (group.hidden) layer.hidden = true;
 			return layer;
 		});

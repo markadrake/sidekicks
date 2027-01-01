@@ -21,16 +21,43 @@ type Filled = Extract<
 
 export type ImageSource = (id: string) => Schemas["ImageFile"];
 
+type Leaf = ReturnType<typeof leavesOf>[number];
+
+const riveTexts = (layer: Extract<Leaf, { kind: "rive" }>) =>
+	(layer.values ?? []).flatMap((value) =>
+		"text" in value && value.placeholder
+			? [
+					{
+						kind: "text" as const,
+						placeholder: value.placeholder as string,
+						description: layer.description,
+						parts: undefined,
+						get text() {
+							return value.text;
+						},
+						set text(text: string) {
+							value.text = text;
+						},
+					},
+				]
+			: [],
+	);
+
+type Slot =
+	(Filled & { placeholder: string }) | ReturnType<typeof riveTexts>[number];
+
 const placeholderLayers = (images: Design["images"]) =>
 	images
 		.flatMap((image) => leavesOf(image.layers))
-		.filter(
-			(layer): layer is Filled & { placeholder: string } =>
-				(layer.kind === "text" ||
-					layer.kind === "image" ||
-					layer.kind === "icon") &&
-				Boolean(layer.placeholder),
-		);
+		.flatMap((layer): Slot[] => {
+			if (layer.kind === "rive") return riveTexts(layer);
+			return (layer.kind === "text" ||
+				layer.kind === "image" ||
+				layer.kind === "icon") &&
+				layer.placeholder
+				? [layer as Filled & { placeholder: string }]
+				: [];
+		});
 
 export function placeholdersOf(
 	images: Design["images"],
@@ -175,7 +202,13 @@ const draw = (input: {
 	const { sizeOf } = await import(client + "platforms.js");
 	const size = sizeOf(image);
 	const placed = [];
-	const canvas = await drawImage(image, size, new Map(sources), undefined, placed);
+	let canvas;
+	try {
+		canvas = await drawImage(image, size, new Map(sources), undefined, placed);
+	} catch (error) {
+		if (error.message.startsWith("Rive layer ")) return { failed: error.message };
+		throw error;
+	}
 	let file = await toFile(canvas, "image/png");
 	if (file.size > maxBytes) file = await toFile(canvas, "image/jpeg");
 	return {
@@ -322,15 +355,15 @@ export async function generate(
 						? [layer.fileId]
 						: [],
 			);
-			files.push(
-				await evaluate(
-					draw({
-						image,
-						sources: await sourcesOf(image, ids, imageSource),
-						maxBytes: platforms[image.platform].maxBytes,
-					}),
-				),
+			const file = await evaluate<(typeof files)[number] | { failed: string }>(
+				draw({
+					image,
+					sources: await sourcesOf(image, ids, imageSource),
+					maxBytes: platforms[image.platform].maxBytes,
+				}),
 			);
+			if ("failed" in file) throw new HttpError(400, file.failed);
+			files.push(file);
 		}
 		return files;
 	});

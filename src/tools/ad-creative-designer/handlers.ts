@@ -88,6 +88,16 @@ async function checkContent({ images, brand }: Content): Promise<void> {
 				"Layer ids must be unique within an image, including the layers inside groups",
 			);
 		for (const layer of layers) {
+			if (isGroup(layer) && layer.direction !== "overlay") {
+				const missing = (["gap", "align"] as const).find(
+					(key) => layer[key] === undefined,
+				);
+				if (missing)
+					throw new HttpError(
+						400,
+						`Group "${layer.id}" needs ${missing}: only an overlay group can leave it out`,
+					);
+			}
 			if (isGroup(layer) && layer.direction === "horizontal") {
 				const narrow = layer.children.find(
 					(child) => child.width === undefined,
@@ -95,7 +105,7 @@ async function checkContent({ images, brand }: Content): Promise<void> {
 				if (narrow)
 					throw new HttpError(
 						400,
-						`Layer "${narrow.id}" needs a width: it is in the horizontal group "${layer.id}", and only a vertical group gives its children one`,
+						`Layer "${narrow.id}" needs a width: it is in the horizontal group "${layer.id}", and only a vertical or overlay group gives its children one`,
 					);
 			}
 			if (layer.kind === "icon")

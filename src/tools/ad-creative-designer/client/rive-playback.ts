@@ -7,7 +7,7 @@ import {
 	type RiveKind,
 } from "./rive-draw.js";
 
-type Live = {
+type Live = Pick<RiveLayer, "fit" | "alignment" | "values"> & {
 	id: string;
 	canvas: HTMLCanvasElement;
 	fileId: string;
@@ -96,6 +96,9 @@ export class RivePlayback {
 			live.artboard = layer.artboard;
 			live.animation = layer.animation;
 			live.repeat = layer.repeat;
+			live.fit = layer.fit;
+			live.alignment = layer.alignment;
+			live.values = layer.values && structuredClone(layer.values);
 			live.width = layer.width;
 			live.height = layer.height;
 			if (!live.playing) live.time = layer.time;
@@ -202,6 +205,10 @@ export class RivePlayback {
 			bytes: live.bytes,
 			artboard: live.artboard,
 			animation: live.animation,
+			fit: live.fit,
+			alignment: live.alignment,
+			values: live.values,
+			layer: live.id,
 			time: requested,
 			canvas: live.canvas,
 			width: live.width,

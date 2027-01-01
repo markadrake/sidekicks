@@ -8,6 +8,7 @@ import type {
 	LineLayer,
 	RiveArtboard,
 	RiveLayer,
+	RiveValue,
 	TextLayer,
 	TypeStyle,
 } from "./api.js";
@@ -34,6 +35,57 @@ const textAligns = [
 	["center", "Center", "M21 5H3 M17 12H7 M19 19H5"],
 	["right", "Right", "M21 5H3 M21 12H9 M21 19H7"],
 ] as const;
+const fits: [NonNullable<RiveLayer["fit"]>, string][] = [
+	["contain", "Contain"],
+	["cover", "Cover"],
+	["fill", "Fill"],
+	["fitWidth", "Fit width"],
+	["fitHeight", "Fit height"],
+	["none", "Actual size"],
+	["scaleDown", "Scale down"],
+];
+const alignments: [NonNullable<RiveLayer["alignment"]>, string][] = [
+	["topLeft", "Top left"],
+	["topCenter", "Top"],
+	["topRight", "Top right"],
+	["centerLeft", "Left"],
+	["center", "Center"],
+	["centerRight", "Right"],
+	["bottomLeft", "Bottom left"],
+	["bottomCenter", "Bottom"],
+	["bottomRight", "Bottom right"],
+];
+type RiveField = {
+	target: "textRun" | "property";
+	name: string;
+	kind: "text" | "number" | "boolean" | "color";
+	own: string | number | boolean | undefined;
+};
+
+const riveFieldsOf = ({ textRuns, properties }: RiveArtboard): RiveField[] => [
+	...textRuns.map(
+		({ name, text }): RiveField => ({
+			target: "textRun",
+			name,
+			kind: "text",
+			own: text,
+		}),
+	),
+	...properties.map(
+		(property): RiveField => ({
+			target: "property",
+			name: property.name,
+			kind: property.type,
+			own: property[property.type],
+		}),
+	),
+];
+
+const isFor = (value: RiveValue, { target, name }: RiveField) =>
+	target === "textRun"
+		? "textRun" in value && value.textRun === name
+		: "property" in value && value.property === name;
+
 const locks = {
 	lockCenterX: "Horizontal",
 	lockCenterY: "Vertical",
@@ -961,6 +1013,7 @@ export class LayerSettings extends HTMLElement {
 	#groupFields(layer: GroupLayer): HTMLElement[] {
 		const isChild = this.isChild(layer);
 		const isVertical = layer.direction === "vertical";
+		const isOverlay = layer.direction === "overlay";
 		const rebuild = () =>
 			this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
 		const position = isChild
@@ -981,35 +1034,53 @@ export class LayerSettings extends HTMLElement {
 				[
 					["vertical", "Vertical"],
 					["horizontal", "Horizontal"],
+					["overlay", "Overlay"],
 				],
 				() => layer.direction,
 				(value) => {
 					if (value === layer.direction) return;
 					layer.direction = value as GroupLayer["direction"];
+					if (layer.direction !== "overlay") {
+						layer.gap ??= 0;
+						layer.align ??= "center";
+					}
 					if (layer.direction === "horizontal") this.#shareWidth(layer);
 					rebuild();
 				},
 			),
 			this.#select(
-				"Align",
+				isOverlay ? "Align horizontally" : "Align",
 				[
-					["start", isVertical ? "Left" : "Top"],
-					["center", isVertical ? "Center" : "Middle"],
-					["end", isVertical ? "Right" : "Bottom"],
+					["start", isVertical || isOverlay ? "Left" : "Top"],
+					["center", isVertical || isOverlay ? "Center" : "Middle"],
+					["end", isVertical || isOverlay ? "Right" : "Bottom"],
 				],
-				() => layer.align,
+				() => layer.align ?? "center",
 				(value) => {
 					layer.align = value as GroupLayer["align"];
 				},
 			),
-			this.#number(
-				"Gap",
-				{ min: 0 },
-				() => layer.gap,
-				(value) => {
-					layer.gap = value;
-				},
-			),
+			isOverlay
+				? this.#select(
+						"Align vertically",
+						[
+							["start", "Top"],
+							["center", "Middle"],
+							["end", "Bottom"],
+						],
+						() => layer.alignY ?? "center",
+						(value) => {
+							layer.alignY = value as GroupLayer["alignY"];
+						},
+					)
+				: this.#number(
+						"Gap",
+						{ min: 0 },
+						() => layer.gap ?? 0,
+						(value) => {
+							layer.gap = value;
+						},
+					),
 			group(
 				...position,
 				this.#number(
@@ -1032,7 +1103,7 @@ export class LayerSettings extends HTMLElement {
 	}
 
 	#shareWidth(layer: GroupLayer): void {
-		const { children, gap } = layer;
+		const { children, gap = 0 } = layer;
 		const width = layer.width ?? this.widthOf(layer);
 		const share = (width - gap * (children.length - 1)) / children.length;
 		for (const child of children) child.width ??= Math.max(1, share);
@@ -1285,8 +1356,9 @@ export class LayerSettings extends HTMLElement {
 			input.max = max > 0 ? String(max) : "";
 			input.title = "Pause on this frame";
 		});
+		const values = this.#riveValues(layer);
 		return [
-			...this.#riveChoices(layer),
+			...this.#riveChoices(layer, values.show),
 			group(play, repeat),
 			frame,
 			...placement,
@@ -1298,10 +1370,127 @@ export class LayerSettings extends HTMLElement {
 					layer.height = value;
 				},
 			),
+			group(
+				this.#select(
+					"Fit",
+					fits,
+					() => layer.fit ?? "contain",
+					(value) => {
+						if (value === "contain") delete layer.fit;
+						else layer.fit = value as RiveLayer["fit"];
+					},
+				),
+				this.#select(
+					"Alignment",
+					alignments,
+					() => layer.alignment ?? "center",
+					(value) => {
+						if (value === "center") delete layer.alignment;
+						else layer.alignment = value as RiveLayer["alignment"];
+					},
+				),
+			),
+			values.element,
 		];
 	}
 
-	#riveChoices(layer: RiveLayer): HTMLElement[] {
+	#riveValues(layer: RiveLayer): {
+		element: HTMLElement;
+		show: (artboard: RiveArtboard | undefined) => void;
+	} {
+		const element = document.createElement("section");
+		element.ariaLabel = "Animation values";
+		element.hidden = true;
+		const heading = document.createElement("h3");
+		heading.textContent = "Values in the animation";
+		const list = document.createElement("ul");
+		element.append(heading, list);
+		let listed: RiveArtboard | undefined;
+		let syncs: (() => void)[] = [];
+		this.#syncs.push(() => {
+			for (const sync of syncs) sync();
+		});
+		const show = (artboard: RiveArtboard | undefined) => {
+			if (artboard === listed) return;
+			listed = artboard;
+			const rows = (artboard ? riveFieldsOf(artboard) : []).map((field) =>
+				this.#riveValue(layer, field),
+			);
+			syncs = rows.map(({ sync }) => sync);
+			list.replaceChildren(...rows.map(({ item }) => item));
+			element.hidden = !rows.length;
+			for (const sync of syncs) sync();
+		};
+		return { element, show };
+	}
+
+	#riveValue(
+		layer: RiveLayer,
+		field: RiveField,
+	): { item: HTMLLIElement; sync: () => void } {
+		const { target, name, kind, own } = field;
+		const control =
+			kind === "text" && String(own).includes("\n")
+				? document.createElement("textarea")
+				: document.createElement("input");
+		if (control instanceof HTMLInputElement) {
+			control.type = kind === "boolean" ? "checkbox" : kind;
+			if (kind === "number") control.step = "any";
+			if (kind === "color") control.setAttribute("list", "palette");
+		}
+		const entry = () =>
+			layer.values?.filter((value) => isFor(value, field)).pop() as
+				| (Record<string, unknown> & RiveValue)
+				| undefined;
+		const put = (value: unknown) => {
+			const held = entry();
+			const next = {
+				...(held && "placeholder" in held && { placeholder: held.placeholder }),
+				[target]: name,
+				[kind]: value,
+			} as RiveValue;
+			const values = layer.values ?? [];
+			const at = values.findIndex((other) => isFor(other, field));
+			const others = values.filter((other) => !isFor(other, field));
+			others.splice(at < 0 ? others.length : at, 0, next);
+			layer.values = others;
+		};
+		const reset = button("↺", `Use the file's value for ${name}`, () => {
+			const held = entry();
+			if (held && "placeholder" in held && held.placeholder) put(own ?? "");
+			else {
+				const others = layer.values?.filter((other) => !isFor(other, field));
+				if (others?.length) layer.values = others;
+				else delete layer.values;
+			}
+			this.#edited();
+		});
+		control.addEventListener("input", () => {
+			if (kind === "boolean") put((control as HTMLInputElement).checked);
+			else if (kind !== "number") put(control.value);
+			else if (control.validity.valid && control.value !== "")
+				put(Number(control.value));
+			else return;
+			this.#edited();
+		});
+		const sync = () => {
+			const held = entry();
+			const value = held && kind in held ? held[kind] : own;
+			reset.disabled = !held || Boolean("placeholder" in held && value === own);
+			if (this.#root.activeElement === control) return;
+			if (kind === "boolean")
+				(control as HTMLInputElement).checked = Boolean(value);
+			else control.value = String(value ?? (kind === "color" ? "#000000" : ""));
+		};
+		const item = document.createElement("li");
+		item.append(labelled(name, control), reset);
+		return { item, sync };
+	}
+
+	#riveChoices(
+		layer: RiveLayer,
+		listValues: (artboard: RiveArtboard | undefined) => void,
+	): HTMLElement[] {
 		const artboard = document.createElement("select");
 		const animation = document.createElement("select");
 		artboard.name = "artboard";
@@ -1310,6 +1499,15 @@ export class LayerSettings extends HTMLElement {
 		let listed: RiveArtboard | undefined;
 		const choose = (board: string, name: string) => {
 			this.dispatchEvent(new CustomEvent("seek", { detail: layer }));
+			const next = artboards.find(({ name }) => name === board);
+			if (board !== layer.artboard && next && layer.values) {
+				const fields = riveFieldsOf(next);
+				const kept = layer.values.filter((value) =>
+					fields.some((field) => isFor(value, field) && field.kind in value),
+				);
+				if (kept.length) layer.values = kept;
+				else delete layer.values;
+			}
 			layer.artboard = board;
 			layer.animation = name;
 			layer.time = 0;
@@ -1344,6 +1542,7 @@ export class LayerSettings extends HTMLElement {
 				});
 				animation.replaceChildren(...groups);
 			}
+			listValues(current);
 			if (!artboards.length) return;
 			artboard.value = layer.artboard;
 			animation.value = layer.animation;

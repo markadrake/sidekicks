@@ -394,3 +394,344 @@ test("a child takes every setting its layer has but its place", async () => {
 			kind,
 		);
 });
+
+const over = (id: string, children: object[], extra: object = {}) => ({
+	kind: "group",
+	id,
+	direction: "overlay",
+	children,
+	...extra,
+});
+
+const button = (label = "Sign up") =>
+	over(
+		"button",
+		[
+			{ ...box("pill", undefined, 96), radius: 48 },
+			words("label", label, {
+				align: "center",
+				color: "#ffffff",
+				size: 40,
+			}),
+		],
+		{ width: 320 },
+	);
+
+test(
+	"an overlay is as big as its largest child and places the rest on both axes",
+	drawing,
+	async () => {
+		const edges = ["start", "center", "end"];
+		const cases = edges.flatMap((align) =>
+			edges.map((alignY) => ({ align, alignY })),
+		);
+		const id = await save(
+			...cases.map((extra) => [
+				stack("g", [
+					over("o", [box("wide", 400, 50), box("tall", 200, 120)], extra),
+					box("next", 100, 40),
+				]),
+			]),
+			[
+				stack("g", [
+					over("o", [box("wide", 400, 50), box("tall", 200, 120)], { gap: 90 }),
+					box("next", 100, 40),
+				]),
+			],
+			[
+				stack("g", [over("o", [box("wide", 400, 50), box("tall", 200, 120)])], {
+					align: "center",
+				}),
+			],
+			[
+				over("o", [box("wide", 400, 50), box("tall", 200, 120)], {
+					x: 100,
+					y: 200,
+					width: 900,
+					align: "end",
+					alignY: "end",
+				}),
+			],
+			[
+				stack(
+					"g",
+					[
+						box("first", 100, 40),
+						over("o", [box("wide", 400, 50), box("tall", 200, 120)], {
+							width: 500,
+						}),
+						box("last", 100, 40),
+					],
+					{ direction: "horizontal", align: "end" },
+				),
+			],
+		);
+		const images = (await generate(id)).map((image) =>
+			boxesOf(image.groupChildren),
+		);
+		const share = { start: 0, center: 0.5, end: 1 } as const;
+		for (const [at, { align, alignY }] of cases.entries()) {
+			const across = share[align as keyof typeof share];
+			const down = share[alignY as keyof typeof share];
+			assert.deepEqual(
+				images[at],
+				{
+					o: [100, 200, 400, 120],
+					wide: [100, 200 + 70 * down, 400, 50],
+					tall: [100 + 200 * across, 200, 200, 120],
+					next: [100, 340, 100, 40],
+				},
+				`${align} ${alignY}`,
+			);
+		}
+		const [ignoredGap, centered, top, row] = images.slice(cases.length);
+		assert.deepEqual(ignoredGap, images[4]);
+		assert.deepEqual(centered, {
+			o: [200, 200, 400, 120],
+			wide: [200, 235, 400, 50],
+			tall: [300, 200, 200, 120],
+		});
+		assert.deepEqual(top, {
+			wide: [100, 270, 400, 50],
+			tall: [300, 200, 200, 120],
+		});
+		assert.deepEqual(row, {
+			first: [100, 280, 100, 40],
+			o: [220, 200, 400, 120],
+			wide: [220, 235, 400, 50],
+			tall: [320, 200, 200, 120],
+			last: [640, 280, 100, 40],
+		});
+	},
+);
+
+test(
+	"a button moves as one item when the text above it grows",
+	drawing,
+	async () => {
+		const long = "a much longer headline that has to wrap onto more lines";
+		const id = await save(
+			[stack("g", [words("t", "Short"), button()])],
+			[stack("g", [words("t", long), button()])],
+		);
+		const [short, grown] = (await generate(id)).map((image) =>
+			boxesOf(image.groupChildren),
+		);
+		assert.deepEqual(short, {
+			t: [100, 200, 600, 60],
+			button: [100, 280, 320, 96],
+			pill: [100, 280, 320, 96],
+			label: [100, 304, 320, 48],
+		});
+		const tall = grown?.t?.[3] ?? 0;
+		assert.ok(tall >= 120, `wrapped to ${tall}`);
+		const moved = tall - 60;
+		for (const part of ["button", "pill", "label"] as const) {
+			const [x, y, width, height]: number[] = short[part];
+			assert.deepEqual(grown?.[part], [x, (y ?? 0) + moved, width, height]);
+		}
+	},
+);
+
+test(
+	"an overlay takes its size from wrapped and fitted text",
+	drawing,
+	async () => {
+		const long = "a much longer label that has to wrap onto more lines";
+		const id = await save([
+			stack("g", [
+				over("o", [box("a", 100, 40), words("t", long, { width: 300 })]),
+				box("next", 100, 40),
+			]),
+		]);
+		const [boxes] = (await generate(id)).map((image) =>
+			boxesOf(image.groupChildren),
+		);
+		const tall = boxes?.t?.[3] ?? 0;
+		assert.ok(tall >= 120, `wrapped to ${tall}`);
+		assert.deepEqual(boxes?.o, [100, 200, 300, tall]);
+		assert.deepEqual(boxes?.a, [200, 200 + (tall - 40) / 2, 100, 40]);
+		assert.equal(boxes?.next?.[1], 200 + tall + 20);
+	},
+);
+
+test(
+	"vertical and horizontal groups nest inside an overlay",
+	drawing,
+	async () => {
+		const column = {
+			kind: "group",
+			id: "column",
+			width: 200,
+			direction: "vertical",
+			gap: 10,
+			align: "center",
+			children: [box("one", 100, 50), box("two", undefined, 50)],
+		};
+		const row = inner("row", [box("three", 30, 20), box("four", 30, 20)], {
+			width: 80,
+		});
+		const id = await save([
+			over("o", [box("back", 400, 300), column, row], {
+				x: 100,
+				y: 200,
+				width: 600,
+			}),
+		]);
+		const [image] = await generate(id);
+		assert.deepEqual(boxesOf(image?.groupChildren), {
+			back: [100, 200, 400, 300],
+			column: [200, 295, 200, 110],
+			one: [250, 295, 100, 50],
+			two: [200, 355, 200, 50],
+			row: [260, 340, 80, 20],
+			three: [260, 340, 30, 20],
+			four: [300, 340, 30, 20],
+		});
+		assert.deepEqual(
+			image?.groupChildren?.map(({ groupId }) => groupId),
+			["o", "o", "column", "column", "o", "row", "row"],
+		);
+	},
+);
+
+test(
+	"hidden and empty children take no part in an overlay",
+	drawing,
+	async () => {
+		const id = await save([
+			stack("g", [
+				over("o", [
+					{ ...box("hidden", 900, 900), hidden: true },
+					words("empty", "", { width: 800 }),
+					words("blank", "  ", { width: 800 }),
+					box("a", 100, 40),
+				]),
+				over("nothing", [
+					{ ...box("gone", 50, 50), hidden: true },
+					words("none", ""),
+				]),
+				box("next", 100, 40),
+			]),
+		]);
+		const [image] = await generate(id);
+		assert.deepEqual(boxesOf(image?.groupChildren), {
+			o: [100, 200, 100, 40],
+			a: [100, 200, 100, 40],
+			next: [100, 260, 100, 40],
+		});
+	},
+);
+
+test("the last child of an overlay is drawn on top", drawing, async () => {
+	const pill = {
+		...box("pill", 320, 96),
+		fill: { kind: "solid", color: "#0000ff" },
+	};
+	const label = words("label", "MMMM", {
+		align: "center",
+		color: "#ffffff",
+		weight: 700,
+	});
+	const id = await save(
+		[over("o", [pill, label], { x: 100, y: 200, width: 320 })],
+		[over("o", [label, pill], { x: 100, y: 200, width: 320 })],
+	);
+	const counts: number[] = [];
+	for (const image of await generate(id)) {
+		const png = await readFile(image.path);
+		counts.push(
+			await withBrowser((evaluate) =>
+				evaluate<number>(`(async () => {
+					const picture = new Image();
+					picture.src = "data:image/png;base64,${png.toString("base64")}";
+					await picture.decode();
+					const canvas = document.createElement("canvas");
+					canvas.width = picture.width;
+					canvas.height = picture.height;
+					const context = canvas.getContext("2d");
+					context.drawImage(picture, 0, 0);
+					const scale = canvas.width / 1080;
+					const { data } = context.getImageData(110 * scale, 210 * scale, 300 * scale, 76 * scale);
+					let white = 0;
+					for (let at = 0; at < data.length; at += 4)
+						if (data[at] > 200 && data[at + 1] > 200) white++;
+					return Math.round(white / scale / scale);
+				})()`),
+			),
+		);
+	}
+	const [labelOnTop, pillOnTop] = counts;
+	assert.ok((labelOnTop ?? 0) > 500, `${labelOnTop} white pixels`);
+	assert.ok((pillOnTop ?? 99) < 5, `${pillOnTop} white pixels`);
+});
+
+test("saved stacks read back as they were and overlays need less", async () => {
+	const old = [stack("g", [inner("row", [box("a", 10, 10)])])];
+	const plain = [over("o", [box("a", 10, 10)], { x: 0, y: 0, width: 10 })];
+	const id = await save(old, plain);
+	const { body: saved } = await call("designs/get", { id });
+	assert.deepEqual(
+		saved.images.map((image: { layers: object[] }) => image.layers),
+		JSON.parse(JSON.stringify([old, plain])),
+	);
+});
+
+test("an overlay and a stack are checked when saved", async () => {
+	for (const key of ["gap", "align"]) {
+		const { [key as "gap"]: _, ...group } = stack("g", [box("a", 10, 10)]);
+		assert.match(await refusal([group]), new RegExp(`"g" needs ${key}`));
+		const { [key as "gap"]: __, ...nested } = inner("row", [box("a", 10, 10)]);
+		assert.match(
+			await refusal([over("o", [nested], { x: 0, y: 0, width: 10 })]),
+			new RegExp(`"row" needs ${key}`),
+		);
+	}
+	const plain = { x: 0, y: 0, width: 10 };
+	assert.match(
+		await refusal([
+			over("o", [box("a", 10, 10)], { ...plain, alignY: "middle" }),
+		]),
+		/alignY/,
+	);
+	assert.match(
+		await refusal([
+			over("o", [over("p", [over("q", [box("a", 10, 10)])])], plain),
+		]),
+		/children\[0\]\.children\[0\]/,
+	);
+	assert.match(
+		await refusal([over("o", [{ ...box("a", 10, 10), x: 5 }], plain)]),
+		/unknown property "x"/,
+	);
+	assert.match(
+		await refusal([
+			stack("g", [over("o", [box("a", 10, 10)])], {
+				direction: "horizontal",
+			}),
+		]),
+		/"o" needs a width/,
+	);
+});
+
+test(
+	"the spec's button example saves and stays centered",
+	drawing,
+	async () => {
+		const spec = JSON.parse(
+			await readFile(new URL("openapi.json", import.meta.url), "utf8"),
+		);
+		const described: string = spec.components.schemas.GroupLayer.description;
+		const example = JSON.parse(described.slice(described.indexOf('{"kind"')));
+		const [image] = await generate(await save([example]));
+		const boxes = boxesOf(image?.groupChildren);
+		const center = ([x = 0, y = 0, width = 0, height = 0]: number[] = []) => [
+			x + width / 2,
+			y + height / 2,
+		];
+		const [labelX = 0, labelY = 0] = center(boxes.label);
+		const [pillX = 0, pillY = 0] = center(boxes.pill);
+		assert.ok(Math.abs(labelX - pillX) < 0.1, `${labelX} ${pillX}`);
+		assert.ok(Math.abs(labelY - pillY) < 0.1, `${labelY} ${pillY}`);
+	},
+);

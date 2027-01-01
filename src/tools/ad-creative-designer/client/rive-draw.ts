@@ -6,8 +6,11 @@ import type {
 	Renderer,
 	RiveCanvas,
 	StateMachineInstance,
+	TextValueRun,
+	ViewModel,
+	ViewModelInstance,
 } from "@rive-app/webgl2-advanced";
-import type { RiveArtboard } from "./api.js";
+import type { RiveArtboard, RiveLayer, RiveValue } from "./api.js";
 
 export type RiveKind = "linear" | "stateMachine";
 
@@ -20,9 +23,27 @@ export type RiveFrame = {
 	canvas: HTMLCanvasElement;
 	width: number;
 	height: number;
-	fit?: "contain" | "cover";
+	fit?: RiveLayer["fit"];
+	alignment?: RiveLayer["alignment"];
+	values?: RiveLayer["values"];
+	layer?: string;
 	repeat?: boolean;
 };
+
+export function frameOf(layer: RiveLayer) {
+	const { fileId, artboard, animation, width, height } = layer;
+	return {
+		layer: layer.id,
+		fileId,
+		artboard,
+		animation,
+		width,
+		height,
+		fit: layer.fit,
+		alignment: layer.alignment,
+		values: layer.values,
+	};
+}
 
 export type RiveFrameInfo = {
 	duration: number;
@@ -80,6 +101,9 @@ type Scene = {
 	direction: 1 | -1;
 	kind: RiveKind;
 	applied: number;
+	values: RiveValue[];
+	signature: string;
+	instance: ViewModelInstance | null;
 };
 
 function enqueue<Result>(work: () => Promise<Result>): Promise<Result> {
@@ -165,11 +189,107 @@ function releaseFile(id: string): void {
 	void entry.file.then((file) => file.unref()).catch(() => undefined);
 }
 
+const signatureOf = (values: RiveValue[] = []): string =>
+	JSON.stringify(values.map((value) => ({ ...value, placeholder: undefined })));
+
+const propertyKinds = {
+	string: "text",
+	number: "number",
+	boolean: "boolean",
+	color: "color",
+} as const;
+
+type PropertyKind = (typeof propertyKinds)[keyof typeof propertyKinds];
+
+type Listed = RiveArtboard["properties"][number];
+
+function viewModelOf(file: File, artboard: Artboard): ViewModel | undefined {
+	return file.viewModelCount() > 0
+		? (file.defaultArtboardViewModel(artboard) ?? undefined)
+		: undefined;
+}
+
+function propertiesOf(viewModel: ViewModel) {
+	return viewModel.getProperties().flatMap(({ name, type }) => {
+		const kind = (propertyKinds as Partial<Record<string, PropertyKind>>)[type];
+		return kind ? [{ name, type: kind }] : [];
+	});
+}
+
+const startingInstance = (viewModel: ViewModel): ViewModelInstance =>
+	viewModel.defaultInstance() ?? viewModel.instance();
+
+function textRunOf(artboard: Artboard, name: string): TextValueRun | undefined {
+	return artboard.textRun(name) ?? undefined;
+}
+
+function instanceFor(
+	file: File,
+	artboard: Artboard,
+	input: RiveFrame,
+): ViewModelInstance | null {
+	const viewModel = viewModelOf(file, artboard);
+	const properties = viewModel ? propertiesOf(viewModel) : [];
+	let isNeeded = false;
+	for (const value of input.values ?? []) {
+		let missing = "";
+		if ("textRun" in value) {
+			if (!textRunOf(artboard, value.textRun))
+				missing = `text run "${value.textRun}"`;
+		} else {
+			isNeeded = true;
+			const kind = Object.values(propertyKinds).find((key) => key in value);
+			if (
+				!properties.some(
+					({ name, type }) => name === value.property && type === kind,
+				)
+			)
+				missing = `${kind} property "${value.property}"`;
+		}
+		if (missing)
+			throw new Error(
+				`Rive layer "${input.layer}": the ${missing} on artboard "${input.artboard}" is not in the file`,
+			);
+	}
+	return isNeeded && viewModel ? startingInstance(viewModel) : null;
+}
+
+function setValues(scene: Scene): void {
+	const { artboard, instance } = scene;
+	for (const value of scene.values) {
+		if ("textRun" in value) {
+			const run = textRunOf(artboard, value.textRun);
+			if (run) run.text = value.text;
+		} else if (!instance) continue;
+		else if ("text" in value)
+			instance.string(value.property).value = value.text;
+		else if ("number" in value)
+			instance.number(value.property).value = value.number;
+		else if ("boolean" in value)
+			instance.boolean(value.property).value = value.boolean;
+		else {
+			const rgb = Number.parseInt(value.color.slice(1), 16);
+			instance
+				.color(value.property)
+				.rgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+		}
+	}
+}
+
+function putValues(scene: Scene): void {
+	const { artboard, machine, instance } = scene;
+	setValues(scene);
+	if (!instance) return;
+	artboard.bindViewModelInstance(instance);
+	machine?.bindViewModelInstance(instance);
+}
+
 function drop(scene: Scene): void {
 	scene.renderer.bindContext?.();
 	scene.linear?.delete();
 	scene.machine?.delete();
 	scene.artboard.delete();
+	scene.instance?.unref();
 	scene.renderer.delete();
 	releaseFile(scene.fileId);
 }
@@ -223,6 +343,7 @@ function replaceMachine(rive: RiveCanvas, scene: Scene): void {
 		scene.artboard,
 	);
 	scene.applied = 0;
+	putValues(scene);
 	scene.machine.advance(0);
 	scene.artboard.advance(0);
 }
@@ -252,6 +373,7 @@ function rewind(rive: RiveCanvas, scene: Scene): void {
 	scene.artboard = artboard;
 	scene.linear = linear;
 	scene.applied = 0;
+	putValues(scene);
 }
 
 function seek(
@@ -302,13 +424,13 @@ function seek(
 	return { time: scene.applied, ended: false };
 }
 
-function paint(rive: RiveCanvas, scene: Scene, fit: "contain" | "cover"): void {
+function paint(rive: RiveCanvas, scene: Scene, input: RiveFrame): void {
 	const renderer = scene.renderer;
 	if (typeof renderer.beginFrame === "function") renderer.beginFrame(true);
 	renderer.save();
 	renderer.align(
-		fit === "cover" ? rive.Fit.cover : rive.Fit.contain,
-		rive.Alignment.center,
+		rive.Fit[input.fit ?? "contain"],
+		rive.Alignment[input.alignment ?? "center"],
 		{ minX: 0, minY: 0, maxX: scene.width, maxY: scene.height },
 		scene.artboard.bounds,
 	);
@@ -330,6 +452,7 @@ async function createScene(
 	let artboard: Artboard | undefined;
 	let linear: LinearAnimationInstance | null = null;
 	let machine: StateMachineInstance | null = null;
+	let instance: ViewModelInstance | null = null;
 	let timing: LinearTiming = {
 		duration: 0,
 		speed: 1,
@@ -358,6 +481,7 @@ async function createScene(
 		}
 		if (!linear && !machine)
 			throw new Error("The animation is not in the file");
+		instance = instanceFor(file, artboard, input);
 		const renderer = rive.makeRenderer(input.canvas, true);
 		const scene: Scene = {
 			file,
@@ -377,7 +501,11 @@ async function createScene(
 			direction: timing.direction,
 			kind: linear ? "linear" : "stateMachine",
 			applied: 0,
+			values: input.values ?? [],
+			signature: signatureOf(input.values),
+			instance,
 		};
+		putValues(scene);
 		if (machine) {
 			machine.advance(0);
 			artboard.advance(0);
@@ -387,6 +515,7 @@ async function createScene(
 		linear?.delete();
 		machine?.delete();
 		artboard?.delete();
+		instance?.unref();
 		releaseFile(input.fileId);
 		throw error;
 	}
@@ -396,13 +525,13 @@ async function draw(input: RiveFrame): Promise<RiveFrameInfo> {
 	const rive = await runtime();
 	const width = Math.max(1, Math.round(input.width));
 	const height = Math.max(1, Math.round(input.height));
-	const fit = input.fit ?? "contain";
 	let scene = scenes.get(input.canvas);
 	const same =
 		scene &&
 		scene.fileId === input.fileId &&
 		scene.artboardName === input.artboard &&
-		scene.animationName === input.animation;
+		scene.animationName === input.animation &&
+		scene.signature === signatureOf(input.values);
 	if (!scene || !same) {
 		if (scene) {
 			scenes.delete(input.canvas);
@@ -420,7 +549,11 @@ async function draw(input: RiveFrame): Promise<RiveFrameInfo> {
 		scene.height = height;
 	}
 	const placed = seek(rive, scene, input.time, input.repeat ?? false);
-	paint(rive, scene, fit);
+	if (scene.values.length) {
+		setValues(scene);
+		scene.artboard.advance(0);
+	}
+	paint(rive, scene, input);
 	const frames =
 		scene.fps > 0 && scene.duration > 0
 			? Math.round(scene.duration * scene.fps)
@@ -449,7 +582,54 @@ export function releaseRiveCanvas(canvas: HTMLCanvasElement): Promise<void> {
 	});
 }
 
-function artboardOf(artboard: Artboard): RiveArtboard {
+function textRunsOf(artboard: Artboard): RiveArtboard["textRuns"] {
+	const runs = artboard as Artboard & {
+		textValueRunCount(): number;
+		textValueRunByIndex(index: number): TextValueRun;
+	};
+	const found = new Map<string, string>();
+	for (let index = 0; index < runs.textValueRunCount(); index++) {
+		const { name, text } = runs.textValueRunByIndex(index);
+		if (name && !found.has(name)) found.set(name, text);
+	}
+	return [...found].map(([name, text]) => ({ name, text }));
+}
+
+function currentOf(
+	instance: ViewModelInstance,
+	{ name, type }: Pick<Listed, "name" | "type">,
+): Listed {
+	const property: Listed = { name, type };
+	if (type === "text") property.text = instance.string(name)?.value;
+	else if (type === "boolean") property.boolean = instance.boolean(name)?.value;
+	else if (type === "number") {
+		const number = instance.number(name)?.value;
+		if (Number.isFinite(number)) property.number = number;
+	} else {
+		const argb = instance.color(name)?.value;
+		if (argb !== undefined)
+			property.color = `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
+	}
+	return property;
+}
+
+function viewPropertiesOf(
+	file: File,
+	artboard: Artboard,
+): RiveArtboard["properties"] {
+	const viewModel = viewModelOf(file, artboard);
+	if (!viewModel) return [];
+	const instance = startingInstance(viewModel);
+	try {
+		return propertiesOf(viewModel).map((property) =>
+			currentOf(instance, property),
+		);
+	} finally {
+		instance.unref();
+	}
+}
+
+function artboardOf(file: File, artboard: Artboard): RiveArtboard {
 	const animations: RiveArtboard["animations"] = [];
 	const names = new Set<string>();
 	for (let index = 0; index < artboard.animationCount(); index++) {
@@ -477,6 +657,8 @@ function artboardOf(artboard: Artboard): RiveArtboard {
 		width: bounds.maxX - bounds.minX,
 		height: bounds.maxY - bounds.minY,
 		animations,
+		textRuns: textRunsOf(artboard),
+		properties: viewPropertiesOf(file, artboard),
 	};
 }
 
@@ -488,7 +670,7 @@ export function listRive(bytes: Uint8Array): Promise<RiveArtboard[]> {
 			return Array.from({ length: file.artboardCount() }, (_, index) => {
 				const artboard = file.artboardByIndex(index);
 				try {
-					return artboardOf(artboard);
+					return artboardOf(file, artboard);
 				} finally {
 					artboard.delete();
 				}

@@ -338,13 +338,15 @@ export class DesignCanvas extends HTMLElement {
 	}
 
 	bounds(layer: Layer): Bounds {
-		const { height } = this.#sizeOf(layer);
+		const size = this.#sizeOf(layer);
+		const { height } = size;
+		const width = layer.kind === "group" ? size.width : layer.width;
 		const angle = (rotationOf(layer) * Math.PI) / 180;
 		const cos = Math.abs(Math.cos(angle));
 		const sin = Math.abs(Math.sin(angle));
-		const halfWidth = (layer.width * cos + height * sin) / 2;
-		const halfHeight = (layer.width * sin + height * cos) / 2;
-		const x = layer.x + layer.width / 2;
+		const halfWidth = (width * cos + height * sin) / 2;
+		const halfHeight = (width * sin + height * cos) / 2;
+		const x = layer.x + width / 2;
 		const y = topOf(layer, height) + height / 2;
 		return {
 			left: x - halfWidth,

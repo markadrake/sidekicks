@@ -24,7 +24,7 @@ import {
 import { iconKey, iconUrl } from "./icon-source.js";
 import { strokeOf } from "./line-stroke.js";
 import type { Size } from "./platforms.js";
-import { drawRiveFrame, riveBytes } from "./rive-draw.js";
+import { drawRiveFrame, frameOf, riveBytes } from "./rive-draw.js";
 import { splitText, type TextPiece } from "./text-parts.js";
 
 export const canvasWidth = 1080;
@@ -923,14 +923,10 @@ async function stillAt(layer: RiveLayer, sources: Sources): Promise<string> {
 	if (!source) return "";
 	const canvas = document.createElement("canvas");
 	await drawRiveFrame({
-		fileId: layer.fileId,
+		...frameOf(layer),
 		bytes: riveBytes(source),
-		artboard: layer.artboard,
-		animation: layer.animation,
 		time: layer.time,
 		canvas,
-		width: layer.width,
-		height: layer.height,
 	});
 	return canvas.toDataURL("image/png");
 }

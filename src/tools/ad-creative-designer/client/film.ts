@@ -1,6 +1,11 @@
 import type { DesignImage, LeafLayer, RiveLayer } from "./api.js";
 import { canvasWidth, drawStill, flattened, type Sources } from "./render.js";
-import { drawRiveFrame, releaseRiveCanvas, riveBytes } from "./rive-draw.js";
+import {
+	drawRiveFrame,
+	frameOf,
+	releaseRiveCanvas,
+	riveBytes,
+} from "./rive-draw.js";
 import {
 	encodeMp4,
 	evenSize,
@@ -44,27 +49,19 @@ export async function recordVideo(
 			const canvas = document.createElement("canvas");
 			canvases.set(layer.id, canvas);
 			const first = await drawRiveFrame({
-				fileId: layer.fileId,
+				...frameOf(layer),
 				bytes: riveBytes(source),
-				artboard: layer.artboard,
-				animation: layer.animation,
 				time: 0,
 				canvas,
-				width: layer.width,
-				height: layer.height,
 			});
 			const info =
 				first.duration > 0
 					? first
 					: await drawRiveFrame({
-							fileId: layer.fileId,
+							...frameOf(layer),
 							bytes: riveBytes(source),
-							artboard: layer.artboard,
-							animation: layer.animation,
 							time: 1_000_000,
 							canvas,
-							width: layer.width,
-							height: layer.height,
 						});
 			timing.set(layer.id, {
 				duration: info.duration,
@@ -122,14 +119,10 @@ export async function recordVideo(
 					const source = sources.get(layer.fileId);
 					if (!play || !canvas || !source || !(play.duration > 0)) continue;
 					await drawRiveFrame({
-						fileId: layer.fileId,
+						...frameOf(layer),
 						bytes: riveBytes(source),
-						artboard: layer.artboard,
-						animation: layer.animation,
 						time: shownTime(play, plays, elapsed),
 						canvas,
-						width: layer.width,
-						height: layer.height,
 					});
 				}
 				context.setTransform(1, 0, 0, 1, 0, 0);

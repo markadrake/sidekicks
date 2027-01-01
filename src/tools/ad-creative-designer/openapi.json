@@ -196,7 +196,7 @@
 		"/api/ad-creative-designer/rive/get": {
 			"post": {
 				"operationId": "getRiveArtboards",
-				"summary": "List the artboards in a stored Rive file, and the timelines and state machines on each, to fill a rive layer's artboard and animation",
+				"summary": "List the artboards in a stored Rive file, and the timelines and state machines on each, to fill a rive layer's artboard and animation. Each artboard also lists its named text runs and view model properties with the file's own values, to fill a rive layer's values. Call this before setting values",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1086,6 +1086,41 @@
 						"minimum": 0,
 						"description": "Time in seconds where the animation is paused. The editor shows this as a frame number, and setting that frame pauses here. A saved design opens paused here. Playing does not change it until playback is paused or it reaches the end."
 					},
+					"fit": {
+						"type": "string",
+						"enum": [
+							"contain",
+							"cover",
+							"fill",
+							"fitWidth",
+							"fitHeight",
+							"none",
+							"scaleDown"
+						],
+						"description": "How the artboard is placed in the layer's box when their shapes differ. contain, used when left out: the whole artboard shows, with empty space on two sides. cover: fills the box and crops what overflows. fill: stretches the artboard to the box. fitWidth: as wide as the box, whatever that does to the height. fitHeight: as tall as the box, whatever that does to the width. none: the artboard's own size, one of its units to one canvas unit. scaleDown: like contain, but never larger than the artboard's own size. The editor, images and videos draw it the same."
+					},
+					"alignment": {
+						"type": "string",
+						"enum": [
+							"topLeft",
+							"topCenter",
+							"topRight",
+							"centerLeft",
+							"center",
+							"centerRight",
+							"bottomLeft",
+							"bottomCenter",
+							"bottomRight"
+						],
+						"description": "Where the artboard sits in the box when fit leaves empty space or crops. center when left out. With cover in a tall box, centerLeft keeps the left side of a wide animation."
+					},
+					"values": {
+						"type": "array",
+						"description": "Text, numbers, switches and colors to put into the animation in place of the file's own: its named text runs, and the properties of the artboard's default view model. Call getRiveArtboards first: it lists both for each artboard, with the file's own values. Anything not given here keeps the file's own value. The editor, images and videos all use them. A name the artboard does not have is refused when the layer is drawn, such as by generateImages or generateVideo, not when the design is saved. When a name is given twice, the last one counts. To have generateImages or generateVideo fill a text, give that value a placeholder.",
+						"items": {
+							"$ref": "#/components/schemas/RiveValue"
+						}
+					},
 					"lockCenterX": {
 						"type": "boolean",
 						"description": "Keeps the layer centered horizontally on the canvas, whatever x is"
@@ -1148,7 +1183,7 @@
 					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point or turned at corner points. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow. A group stacks its child layers with a gap, so text that grows or shrinks moves what follows it.",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point or turned at corner points. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow. A group stacks its child layers with a gap, so text that grows or shrinks moves what follows it, or with direction overlay draws them on one spot, as for a button.",
 						"items": {
 							"oneOf": [
 								{
@@ -1368,6 +1403,120 @@
 					}
 				}
 			},
+			"RiveValue": {
+				"description": "One value for a rive layer: textRun with text, or property with the one of text, number, boolean or color that matches its type",
+				"oneOf": [
+					{
+						"$ref": "#/components/schemas/RiveRunText"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyText"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyNumber"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyBoolean"
+					},
+					{
+						"$ref": "#/components/schemas/RivePropertyColor"
+					}
+				]
+			},
+			"RiveRunText": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "The text of a named text run",
+				"required": ["textRun", "text"],
+				"properties": {
+					"textRun": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a text run on the artboard, from getRiveArtboards textRuns"
+					},
+					"text": {
+						"type": "string",
+						"description": "The text to show"
+					},
+					"placeholder": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Marks this text as replaceable and names it, the same as a text layer's placeholder: listDesigns lists it, and generateImages and generateVideo fill it when their values give this name a text. text is what shows until then."
+					}
+				}
+			},
+			"RivePropertyText": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A text property of the view model",
+				"required": ["property", "text"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"text": {
+						"type": "string",
+						"description": "The text to show"
+					},
+					"placeholder": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Marks this text as replaceable and names it, the same as a text layer's placeholder: listDesigns lists it, and generateImages and generateVideo fill it when their values give this name a text. text is what shows until then."
+					}
+				}
+			},
+			"RivePropertyNumber": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A number property of the view model",
+				"required": ["property", "number"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"number": {
+						"type": "number"
+					}
+				}
+			},
+			"RivePropertyBoolean": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A boolean property of the view model",
+				"required": ["property", "boolean"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"boolean": {
+						"type": "boolean"
+					}
+				}
+			},
+			"RivePropertyColor": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A color property of the view model",
+				"required": ["property", "color"],
+				"properties": {
+					"property": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Name of a property of the artboard's default view model, from getRiveArtboards properties"
+					},
+					"color": {
+						"type": "string",
+						"pattern": "^#[0-9a-fA-F]{6}$",
+						"description": "Hex color, such as #0b6e4f. The file's own opacity for this property is kept."
+					}
+				}
+			},
 			"RiveArtboards": {
 				"type": "object",
 				"additionalProperties": false,
@@ -1384,7 +1533,14 @@
 			"RiveArtboard": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["name", "width", "height", "animations"],
+				"required": [
+					"name",
+					"width",
+					"height",
+					"animations",
+					"textRuns",
+					"properties"
+				],
 				"properties": {
 					"name": {
 						"type": "string",
@@ -1404,6 +1560,62 @@
 						"items": {
 							"$ref": "#/components/schemas/RiveAnimation"
 						}
+					},
+					"textRuns": {
+						"type": "array",
+						"description": "The text runs on this artboard that have a name, with the file's own text. Set one with a rive layer's values as textRun. Text runs with no name, and those inside nested artboards, cannot be set and are not listed.",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "text"],
+							"properties": {
+								"name": {
+									"type": "string",
+									"description": "Use as a value's textRun"
+								},
+								"text": {
+									"type": "string",
+									"description": "The text the file has now"
+								}
+							}
+						}
+					},
+					"properties": {
+						"type": "array",
+						"description": "The text, number, boolean and color properties of this artboard's default view model. Set one with a rive layer's values as property. Nested view models, lists, enums, triggers, images and artboards are not listed and cannot be set.",
+						"items": {
+							"$ref": "#/components/schemas/RiveProperty"
+						}
+					}
+				}
+			},
+			"RiveProperty": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A view model property. The file's own value is in the field named by type, and is left out when the file gives none.",
+				"required": ["name", "type"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Use as a value's property"
+					},
+					"type": {
+						"type": "string",
+						"enum": ["text", "number", "boolean", "color"],
+						"description": "Which of text, number, boolean or color a value for it takes"
+					},
+					"text": {
+						"type": "string"
+					},
+					"number": {
+						"type": "number"
+					},
+					"boolean": {
+						"type": "boolean"
+					},
+					"color": {
+						"type": "string",
+						"description": "Hex color"
 					}
 				}
 			},
@@ -1984,7 +2196,7 @@
 					},
 					"text": {
 						"type": "string",
-						"description": "New text, for text layers"
+						"description": "New text, for text layers and the text values of rive layers"
 					},
 					"imageId": {
 						"type": "string",
@@ -2650,7 +2862,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"rotation": {
 						"$ref": "#/components/schemas/TextLayer/properties/rotation"
@@ -2723,7 +2935,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"rotation": {
 						"$ref": "#/components/schemas/ImageLayer/properties/rotation"
@@ -2794,7 +3006,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"height": {
 						"$ref": "#/components/schemas/RiveLayer/properties/height"
@@ -2819,6 +3031,15 @@
 					},
 					"hidden": {
 						"$ref": "#/components/schemas/RiveLayer/properties/hidden"
+					},
+					"fit": {
+						"$ref": "#/components/schemas/RiveLayer/properties/fit"
+					},
+					"alignment": {
+						"$ref": "#/components/schemas/RiveLayer/properties/alignment"
+					},
+					"values": {
+						"$ref": "#/components/schemas/RiveLayer/properties/values"
 					}
 				}
 			},
@@ -2840,7 +3061,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"height": {
 						"$ref": "#/components/schemas/GradientLayer/properties/height"
@@ -2887,7 +3108,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width of the stroke's box in canvas units. Always needed, even in a vertical group, because the points are set against it."
+						"description": "Width of the stroke's box in canvas units. Always needed, even in a vertical or overlay group, because the points are set against it."
 					},
 					"height": {
 						"$ref": "#/components/schemas/LineLayer/properties/height"
@@ -2951,7 +3172,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"height": {
 						"$ref": "#/components/schemas/BoxLayer/properties/height"
@@ -3000,7 +3221,7 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the group's width. Needed in a horizontal group."
 					},
 					"rotation": {
 						"$ref": "#/components/schemas/IconLayer/properties/rotation"
@@ -3032,7 +3253,7 @@
 				"type": "object",
 				"additionalProperties": false,
 				"description": "A group inside a group, such as a row of icons in a vertical stack. It works like GroupLayer, has no x or y, and cannot hold another group.",
-				"required": ["kind", "id", "direction", "gap", "align", "children"],
+				"required": ["kind", "id", "direction", "children"],
 				"properties": {
 					"kind": {
 						"type": "string",
@@ -3051,22 +3272,27 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. Leave out in a vertical group to take the outer group's width. Needed in a horizontal group."
+						"description": "Width in canvas units. Leave out in a vertical or overlay group to take the outer group's width. An overlay group is as wide as its widest child, and this is only the width a child without one takes. Needed in a horizontal group."
 					},
 					"direction": {
 						"type": "string",
-						"enum": ["vertical", "horizontal"],
-						"description": "vertical stacks the children top to bottom, horizontal sets them left to right"
+						"enum": ["vertical", "horizontal", "overlay"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right, overlay draws them all in the same spot, each over the ones before it, such as a label on a pill box"
 					},
 					"gap": {
 						"type": "number",
 						"minimum": 0,
-						"description": "Space between neighboring children, in canvas units"
+						"description": "Space between neighboring children, in canvas units. Needed in a vertical or horizontal group. An overlay group ignores it: leave it out."
 					},
 					"align": {
 						"type": "string",
 						"enum": ["start", "center", "end"],
-						"description": "Cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child."
+						"description": "Needed in a vertical or horizontal group, where it is the cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child. In an overlay group: left, center or right within the width of its widest child, center when left out."
+					},
+					"alignY": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Only for an overlay group: top, middle or bottom within the height of its tallest child, center when left out. Vertical and horizontal groups ignore it."
 					},
 					"hidden": {
 						"type": "boolean",
@@ -3075,7 +3301,7 @@
 					"children": {
 						"type": "array",
 						"minItems": 1,
-						"description": "In stacking order: top to bottom, or left to right. Groups are not allowed here.",
+						"description": "In stacking order: top to bottom, or left to right. In an overlay group: back to front, so the last child is on top. Groups are not allowed here.",
 						"items": {
 							"oneOf": [
 								{
@@ -3107,18 +3333,8 @@
 			"GroupLayer": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "Stacks its children vertically or horizontally with a gap, starting at x, y. Its height follows from its contents. Each child takes the size it is drawn at: text after line wrapping and maxHeight shrinking, so longer or shorter text moves everything after it. Children have no x or y. A hidden child, and a text child with no text, take no space and no gap, as does a nested group with nothing to show. A rotated child turns around its center without changing the space it takes. There is no padding, wrapping or space between; in a horizontal group, children past the right edge stay in one row. generateImages reports where each child ended up. One level of nesting is allowed: a child can be a group, but that group cannot hold a group.",
-				"required": [
-					"kind",
-					"id",
-					"x",
-					"y",
-					"width",
-					"direction",
-					"gap",
-					"align",
-					"children"
-				],
+				"description": "Stacks its children vertically or horizontally with a gap, or with direction overlay on top of each other in one spot, starting at x, y. Its height follows from its contents. Each child takes the size it is drawn at: text after line wrapping and maxHeight shrinking, so longer or shorter text moves everything after it. Children have no x or y. An overlay group is as wide as its widest child and as tall as its tallest, after text wrapping and maxHeight shrinking, and align and alignY place each smaller child inside that, both centered when left out. So its own width field is not its size: it is only the width a child without one takes. Nothing is stretched or grown to fit, so a pill box does not grow with its label. In a vertical or horizontal group an overlay group moves as one item of that size. A vertical or horizontal group inside an overlay group is as wide as its width, or the overlay group's when it has none. A hidden child, and a text child with no text, take no space and no gap, as does a nested group with nothing to show. A rotated child turns around its center without changing the space it takes. There is no padding, wrapping or space between; in a horizontal group, children past the right edge stay in one row. generateImages reports where each child ended up. One level of nesting is allowed: a child can be a group, but that group cannot hold a group. Example of a button, a pill box with its label centered on it, that moves down as one item when the headline above it wraps onto more lines. Give the label its own align center, and list the box first so the label is drawn over it: {\"kind\": \"group\", \"id\": \"stack\", \"x\": 80, \"y\": 200, \"width\": 920, \"direction\": \"vertical\", \"gap\": 32, \"align\": \"start\", \"children\": [{\"kind\": \"text\", \"id\": \"headline\", \"rotation\": 0, \"text\": \"Ship faster\", \"font\": \"Helvetica\", \"size\": 80, \"weight\": 700, \"color\": \"#111111\", \"align\": \"left\", \"lineHeight\": 1.1}, {\"kind\": \"group\", \"id\": \"button\", \"direction\": \"overlay\", \"width\": 320, \"children\": [{\"kind\": \"box\", \"id\": \"pill\", \"height\": 96, \"rotation\": 0, \"radius\": 48, \"fill\": {\"kind\": \"solid\", \"color\": \"#0b6e4f\"}}, {\"kind\": \"text\", \"id\": \"label\", \"rotation\": 0, \"text\": \"Sign up\", \"font\": \"Helvetica\", \"size\": 36, \"weight\": 700, \"color\": \"#ffffff\", \"align\": \"center\", \"lineHeight\": 1.2}]}]}",
+				"required": ["kind", "id", "x", "y", "width", "direction", "children"],
 				"properties": {
 					"kind": {
 						"type": "string",
@@ -3145,22 +3361,27 @@
 					"width": {
 						"type": "number",
 						"minimum": 1,
-						"description": "Width in canvas units. In a vertical group it is the default width of each child and the space align works within. A horizontal group starts at x and can be wider or narrower than its children."
+						"description": "Width in canvas units. In a vertical group it is the default width of each child and the space align works within. In an overlay group it is only the default width of each child. A horizontal group starts at x and can be wider or narrower than its children."
 					},
 					"direction": {
 						"type": "string",
-						"enum": ["vertical", "horizontal"],
-						"description": "vertical stacks the children top to bottom, horizontal sets them left to right"
+						"enum": ["vertical", "horizontal", "overlay"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right, overlay draws them all in the same spot, each over the ones before it, such as a label on a pill box"
 					},
 					"gap": {
 						"type": "number",
 						"minimum": 0,
-						"description": "Space between neighboring children, in canvas units"
+						"description": "Space between neighboring children, in canvas units. Needed in a vertical or horizontal group. An overlay group ignores it: leave it out."
 					},
 					"align": {
 						"type": "string",
 						"enum": ["start", "center", "end"],
-						"description": "Cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child."
+						"description": "Needed in a vertical or horizontal group, where it is the cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child. In an overlay group: left, center or right within the width of its widest child, center when left out."
+					},
+					"alignY": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Only for an overlay group: top, middle or bottom within the height of its tallest child, center when left out. Vertical and horizontal groups ignore it."
 					},
 					"hidden": {
 						"type": "boolean",
@@ -3169,7 +3390,7 @@
 					"children": {
 						"type": "array",
 						"minItems": 1,
-						"description": "In stacking order: top to bottom, or left to right",
+						"description": "In stacking order: top to bottom, or left to right. In an overlay group: back to front, so the last child is on top.",
 						"items": {
 							"oneOf": [
 								{

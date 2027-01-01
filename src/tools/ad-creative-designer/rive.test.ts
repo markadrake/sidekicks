@@ -105,6 +105,44 @@ test("an image layer and a rive layer cannot share a file", async () => {
 	);
 });
 
+test("fit, alignment and values are stored, and bad ones are refused", async () => {
+	const { id: fileId } = (await call("images", riv)).body;
+	const layer = {
+		...riveLayer(fileId),
+		fit: "fitWidth",
+		alignment: "bottomRight",
+		values: [
+			{ textRun: "headline", text: "Hi", placeholder: "headline" },
+			{ property: "title", text: "Hello" },
+			{ property: "count", number: 2.5 },
+			{ property: "on", boolean: false },
+			{ property: "accent", color: "#0b6e4f" },
+		],
+	};
+	const saved = await call("designs", design(layer));
+	assert.equal(saved.status, 200, saved.body.error);
+	assert.deepEqual(
+		(await call("designs/get", saved.body)).body.images[0].layers[0],
+		layer,
+	);
+	for (const bad of [
+		{ fit: "layout" },
+		{ alignment: "middle" },
+		{ values: [{ textRun: "a", number: 1 }] },
+		{ values: [{ textRun: "a", property: "b", text: "x" }] },
+		{ values: [{ property: "a" }] },
+		{ values: [{ property: "a", text: "x", number: 1 }] },
+		{ values: [{ property: "a", number: 1, placeholder: "n" }] },
+		{ values: [{ property: "a", color: "red" }] },
+	])
+		assert.equal(
+			(await call("designs", design({ ...riveLayer(fileId), ...bad }))).status,
+			400,
+			JSON.stringify(bad),
+		);
+	await call("designs/delete", saved.body);
+});
+
 test("upload rejects a rive payload that does not match its type", async () => {
 	assert.equal(
 		(

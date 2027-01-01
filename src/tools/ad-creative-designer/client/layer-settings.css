@@ -201,6 +201,19 @@ section {
 	}
 }
 
+section[aria-label="Animation values"] {
+	& li {
+		align-items: end;
+	}
+
+	& input[type="checkbox"] {
+		justify-self: start;
+		inline-size: 1.15rem;
+		block-size: 2.1rem;
+		margin: 0;
+	}
+}
+
 [hidden] {
 	display: none;
 }
