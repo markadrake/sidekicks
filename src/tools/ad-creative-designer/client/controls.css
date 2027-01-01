@@ -9,12 +9,12 @@ input,
 select,
 textarea {
 	font: inherit;
-	color: inherit;
+	color: var(--colour-text);
 	min-inline-size: 0;
-	padding: 0.3rem 0.5rem;
-	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-	border-radius: 0.3rem;
-	background: #ffffff;
+	padding: 0.35rem 0.6rem;
+	border: 1px solid var(--colour-border);
+	border-radius: var(--radius-s);
+	background: var(--colour-surface-raised);
 
 	&:focus-visible {
 		outline: 2px solid var(--colour-accent);
@@ -22,27 +22,70 @@ textarea {
 	}
 }
 
+input,
+select,
+textarea {
+	&:hover:not(:disabled) {
+		border-color: var(--colour-border-strong);
+	}
+
+	&::placeholder {
+		color: var(--colour-text-dim);
+		opacity: 1;
+	}
+}
+
 button {
 	cursor: pointer;
+	transition: background-color 120ms;
 
-	&:hover {
-		border-color: currentcolor;
+	&:hover:not(:disabled, [aria-pressed="true"]) {
+		background: var(--colour-hover);
 	}
 
 	&:disabled {
 		cursor: default;
 		opacity: 0.4;
 	}
+
+	&[aria-pressed="true"] {
+		border-color: var(--colour-border-strong);
+		background: var(--colour-selected);
+		color: var(--colour-text);
+	}
 }
 
 input[type="color"] {
-	padding: 0.15rem;
+	padding: 0.25rem;
 	block-size: 2.1rem;
+	cursor: pointer;
+
+	&::-webkit-color-swatch-wrapper {
+		padding: 0;
+	}
+
+	&::-webkit-color-swatch {
+		border: 1px solid var(--colour-border-strong);
+		border-radius: 0.3rem;
+	}
+
+	&::-moz-color-swatch {
+		border: 1px solid var(--colour-border-strong);
+		border-radius: 0.3rem;
+	}
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+	accent-color: var(--colour-accent);
 }
 
 h2 {
 	margin: 0 0 var(--space-s);
-	font-size: 1rem;
+	font-size: var(--font-size-s);
+	font-weight: 600;
+	color: var(--colour-text-dim);
 }
 
 ul,
@@ -68,24 +111,54 @@ svg {
 	stroke-linejoin: round;
 }
 
+dialog h2 {
+	font-size: var(--font-size-l);
+	color: var(--colour-text);
+}
+
+dialog {
+	border: 1px solid var(--colour-border);
+	border-radius: var(--radius-l);
+	background: var(--colour-surface-overlay);
+	color: var(--colour-text);
+	box-shadow: var(--shadow-overlay);
+
+	&::backdrop {
+		background: var(--colour-scrim);
+	}
+
+	& header button,
+	& form > button {
+		border-radius: var(--radius-pill);
+		padding-inline: 0.9rem;
+	}
+
+	& [role="status"] {
+		color: var(--colour-warning-text);
+	}
+}
+
 div[popover] {
 	position: fixed;
 	margin: 0;
-	padding: 0.25rem;
-	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-	border-radius: 0.4rem;
-	background: #ffffff;
-	color: inherit;
-	box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+	padding: 0.35rem;
+	border: 1px solid var(--colour-border);
+	border-radius: var(--radius-m);
+	background: var(--colour-surface-raised);
+	color: var(--colour-text);
+	box-shadow: var(--shadow-overlay);
 
 	& button {
 		display: block;
 		inline-size: 100%;
 		border-color: transparent;
+		background: transparent;
 		text-align: start;
+	}
+}
 
-		&:hover {
-			background: var(--colour-surface);
-		}
+@media (prefers-reduced-motion: reduce) {
+	button {
+		transition: none;
 	}
 }

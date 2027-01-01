@@ -8,7 +8,7 @@
 		"/api/ad-creative-designer/designs": {
 			"get": {
 				"operationId": "listDesigns",
-				"summary": "List saved social media image designs, newest first, with the creatives each one holds and, where set, its folder, brand id and brand name, so designs can be grouped and filtered without getting each one. Every saved design can be used as a template.",
+				"summary": "List saved social media image designs, newest first, with the creatives each one holds, each with its own platform and ratio, and, where set, its folder, brand id and brand name, so designs can be grouped and filtered without getting each one. Every saved design can be used as a template.",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -44,7 +44,7 @@
 			},
 			"post": {
 				"operationId": "saveDesign",
-				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. Set brand to the id of a brand from listBrands to tie the design to it, and folder to a short name to group it with other designs; a folder exists as long as a design names it. Saving replaces the whole design, so send brand and folder again or they are removed. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
+				"summary": "Save a social media image design. A design is a reusable template that can hold several creatives, such as a brand's layout set or a carousel. Group related creatives into one design and name each one, instead of saving one design per creative. Each creative sets its own platform and ratio, so one design can mix them, such as an x 4:5 creative next to a linkedin 1.91:1 one. Set brand to the id of a brand from listBrands to tie the design to it, and folder to a short name to group it with other designs; a folder exists as long as a design names it. Saving replaces the whole design, so send brand and folder again or they are removed. To reuse a design as a template, get it, change it, and save it without its id. Errors name the layer and field that is wrong.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -606,7 +606,7 @@
 		"/api/ad-creative-designer/generate": {
 			"post": {
 				"operationId": "generateImages",
-				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. The design itself is not changed.",
+				"summary": "Fill a saved design's placeholders and create finished image files, one per creative, or only the creative named in creative. Each is made in its own platform's size for its ratio, unless platform or ratio is given here. The design itself is not changed.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1027,7 +1027,7 @@
 			"Image": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["background", "layers"],
+				"required": ["platform", "ratio", "background", "layers"],
 				"properties": {
 					"medium": {
 						"type": "string",
@@ -1044,9 +1044,14 @@
 						"description": "The creative's own name, such as Cover. Shown as Creative and its number when left out.",
 						"minLength": 1
 					},
+					"platform": {
+						"type": "string",
+						"description": "The social network this creative is made for. With ratio it sets the size of the finished image, and it sets the file size limit. Creatives in one design can differ.",
+						"enum": ["x", "linkedin"]
+					},
 					"ratio": {
 						"type": "string",
-						"description": "Leave out to use the design's ratio",
+						"description": "Width to height of this creative. x takes 4:5 (3276 x 4095 pixels), 1:1 (4096 x 4096) and 16:9 (4096 x 2304). linkedin takes 4:5 (2160 x 2700), 1:1 (2160 x 2160), 16:9 (1920 x 1080) and 1.91:1 (1200 x 627). The canvas stays 1080 units wide, so the ratio sets its height.",
 						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"background": {
@@ -1067,7 +1072,7 @@
 					},
 					"layers": {
 						"type": "array",
-						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow.",
+						"description": "Back to front: the last layer is on top. Use transparent stops in a gradient to let the layers behind it show through. A rive layer draws a stored .riv file in its box. A line layer draws one brush stroke between two ends, bent by a third point or turned at corner points. A box layer draws a rectangle with optional rounded corners, fill, stroke and shadow. A group stacks its child layers with a gap, so text that grows or shrinks moves what follows it.",
 						"items": {
 							"oneOf": [
 								{
@@ -1090,6 +1095,9 @@
 								},
 								{
 									"$ref": "#/components/schemas/IconLayer"
+								},
+								{
+									"$ref": "#/components/schemas/GroupLayer"
 								}
 							]
 						}
@@ -1103,8 +1111,6 @@
 					"id",
 					"title",
 					"description",
-					"platform",
-					"ratio",
 					"savedAt",
 					"placeholders",
 					"creatives"
@@ -1131,15 +1137,6 @@
 					},
 					"description": {
 						"type": "string"
-					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"savedAt": {
 						"type": "string",
@@ -1178,11 +1175,21 @@
 						"items": {
 							"type": "object",
 							"additionalProperties": false,
-							"required": ["name", "placeholders"],
+							"required": ["name", "platform", "ratio", "placeholders"],
 							"properties": {
 								"name": {
 									"type": "string",
 									"description": "The creative's name, such as Cover. A creative with no name goes by Creative and its number, such as Creative 2."
+								},
+								"platform": {
+									"type": "string",
+									"description": "The platform this creative is made for",
+									"enum": ["x", "linkedin"]
+								},
+								"ratio": {
+									"type": "string",
+									"description": "Width to height of this creative",
+									"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 								},
 								"placeholders": {
 									"type": "array",
@@ -1199,14 +1206,7 @@
 			"Design": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": [
-					"id",
-					"title",
-					"description",
-					"platform",
-					"ratio",
-					"images"
-				],
+				"required": ["id", "title", "description", "images"],
 				"properties": {
 					"brand": {
 						"type": "string",
@@ -1231,15 +1231,6 @@
 						"type": "string",
 						"description": "What the design is for and when to use it"
 					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height of every image that does not set its own. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
-					},
 					"images": {
 						"type": "array",
 						"description": "The design's creatives, in order. Each is one finished image with its own name and layers: the slides of a carousel, or a set of layouts to pick from.",
@@ -1254,7 +1245,7 @@
 			"DesignToSave": {
 				"type": "object",
 				"additionalProperties": false,
-				"required": ["title", "description", "platform", "ratio", "images"],
+				"required": ["title", "description", "images"],
 				"properties": {
 					"brand": {
 						"type": "string",
@@ -1278,15 +1269,6 @@
 					"description": {
 						"type": "string",
 						"description": "What the design is for and when to use it"
-					},
-					"platform": {
-						"type": "string",
-						"enum": ["x", "linkedin"]
-					},
-					"ratio": {
-						"type": "string",
-						"description": "Width to height of every image that does not set its own. 1.91:1 is only for linkedin.",
-						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"images": {
 						"type": "array",
@@ -1894,11 +1876,12 @@
 					},
 					"platform": {
 						"type": "string",
+						"description": "Makes every creative of this run for this platform instead of its own. A creative whose ratio that platform lacks (1.91:1 on x) is made in 4:5. Leave out to use each creative's own platform.",
 						"enum": ["x", "linkedin"]
 					},
 					"ratio": {
 						"type": "string",
-						"description": "Leave out to use the design's own ratios",
+						"description": "Makes every creative of this run in this ratio instead of its own. Refused if a creative's platform lacks it: 1.91:1 needs linkedin. Leave out to use each creative's own ratio.",
 						"enum": ["4:5", "1:1", "16:9", "1.91:1"]
 					},
 					"creative": {
@@ -1917,6 +1900,13 @@
 				"additionalProperties": false,
 				"required": ["path", "mediaType", "width", "height", "bytes"],
 				"properties": {
+					"groupChildren": {
+						"type": "array",
+						"description": "Where each layer inside a group was drawn, in canvas units, which are not the image's pixels: the canvas is 1080 units wide. Boxes are before rotation. Children that take no space, being hidden or empty, are left out. Only there when the creative has a group.",
+						"items": {
+							"$ref": "#/components/schemas/GroupChildPosition"
+						}
+					},
 					"path": {
 						"type": "string",
 						"description": "Finished file on this computer"
@@ -2018,7 +2008,7 @@
 			"LineLayer": {
 				"type": "object",
 				"additionalProperties": false,
-				"description": "One brush stroke. Drag either end to place it and the middle point to curve it. x and y are the top left of the box that holds the stroke; the three points are distances from that corner. Shuffle picks a new seed and draws the stroke again.",
+				"description": "One brush stroke. It runs from a start point to an end point, either curved through a middle point or turned at corner points. x and y are the top left of the box that holds the stroke; every point is a distance from that top left. Set the box to hold all the points with room for the thickness. Shuffle picks a new seed and draws the stroke again.",
 				"required": [
 					"kind",
 					"id",
@@ -2089,11 +2079,31 @@
 					},
 					"cx": {
 						"type": "number",
-						"description": "Point on the middle of the curve, in canvas units to the right of x. The same spot as the start and end midpoint is a straight line."
+						"description": "Point on the middle of the curve, in canvas units to the right of x. The same spot as the start and end midpoint is a straight line. Ignored when points has corner points, but still required."
 					},
 					"cy": {
 						"type": "number",
-						"description": "Point on the middle of the curve, in canvas units below y"
+						"description": "Point on the middle of the curve, in canvas units below y. Ignored when points has corner points, but still required."
+					},
+					"points": {
+						"type": "array",
+						"description": "Corner points, in order from the start to the end. The stroke runs straight from the start through each one to the end, with a sharp join at every turn, and cx and cy are ignored. Each x and y is a distance from the box's x and y, like ax and ay. Leave out or empty for a single stroke curved through cx and cy. For example, a trace that goes right, turns down, then turns right again: x 100, y 100, width 640, height 340, ax 20, ay 20, points [{\"x\": 320, \"y\": 20}, {\"x\": 320, \"y\": 320}], bx 620, by 320, cx 320, cy 170, thickness 8, roughness 0, brush flat.",
+						"maxItems": 50,
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["x", "y"],
+							"properties": {
+								"x": {
+									"type": "number",
+									"description": "Canvas units to the right of the layer's x"
+								},
+								"y": {
+									"type": "number",
+									"description": "Canvas units below the layer's y"
+								}
+							}
+						}
 					},
 					"thickness": {
 						"type": "number",
@@ -2400,6 +2410,617 @@
 								}
 							}
 						}
+					}
+				}
+			},
+			"ChildTextLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A text layer inside a group: the same as TextLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"rotation",
+					"text",
+					"font",
+					"size",
+					"weight",
+					"color",
+					"align",
+					"lineHeight"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/TextLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/TextLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/TextLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/TextLayer/properties/rotation"
+					},
+					"text": {
+						"$ref": "#/components/schemas/TextLayer/properties/text"
+					},
+					"uppercase": {
+						"$ref": "#/components/schemas/TextLayer/properties/uppercase"
+					},
+					"font": {
+						"$ref": "#/components/schemas/TextLayer/properties/font"
+					},
+					"size": {
+						"$ref": "#/components/schemas/TextLayer/properties/size"
+					},
+					"maxHeight": {
+						"$ref": "#/components/schemas/TextLayer/properties/maxHeight"
+					},
+					"minSize": {
+						"$ref": "#/components/schemas/TextLayer/properties/minSize"
+					},
+					"weight": {
+						"$ref": "#/components/schemas/TextLayer/properties/weight"
+					},
+					"color": {
+						"$ref": "#/components/schemas/TextLayer/properties/color"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/TextLayer/properties/fill"
+					},
+					"align": {
+						"$ref": "#/components/schemas/TextLayer/properties/align"
+					},
+					"lineHeight": {
+						"$ref": "#/components/schemas/TextLayer/properties/lineHeight"
+					},
+					"letterSpacing": {
+						"$ref": "#/components/schemas/TextLayer/properties/letterSpacing"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/TextLayer/properties/placeholder"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/TextLayer/properties/hidden"
+					},
+					"fade": {
+						"$ref": "#/components/schemas/TextLayer/properties/fade"
+					},
+					"parts": {
+						"$ref": "#/components/schemas/TextLayer/properties/parts"
+					}
+				}
+			},
+			"ChildImageLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "An image layer inside a group: the same as ImageLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "rotation", "imageId", "blur"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/ImageLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/ImageLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/ImageLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/ImageLayer/properties/rotation"
+					},
+					"imageId": {
+						"$ref": "#/components/schemas/ImageLayer/properties/imageId"
+					},
+					"blur": {
+						"$ref": "#/components/schemas/ImageLayer/properties/blur"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/ImageLayer/properties/placeholder"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/ImageLayer/properties/hidden"
+					},
+					"height": {
+						"$ref": "#/components/schemas/ImageLayer/properties/height"
+					},
+					"fit": {
+						"$ref": "#/components/schemas/ImageLayer/properties/fit"
+					},
+					"focusX": {
+						"$ref": "#/components/schemas/ImageLayer/properties/focusX"
+					},
+					"focusY": {
+						"$ref": "#/components/schemas/ImageLayer/properties/focusY"
+					},
+					"radius": {
+						"$ref": "#/components/schemas/ImageLayer/properties/radius"
+					},
+					"radii": {
+						"$ref": "#/components/schemas/ImageLayer/properties/radii"
+					},
+					"opacity": {
+						"$ref": "#/components/schemas/ImageLayer/properties/opacity"
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/ImageLayer/properties/shadow"
+					}
+				}
+			},
+			"ChildRiveLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A rive layer inside a group: the same as RiveLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"height",
+					"rotation",
+					"fileId",
+					"artboard",
+					"animation",
+					"repeat",
+					"time"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/RiveLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/RiveLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/RiveLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/RiveLayer/properties/height"
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/RiveLayer/properties/rotation"
+					},
+					"fileId": {
+						"$ref": "#/components/schemas/RiveLayer/properties/fileId"
+					},
+					"artboard": {
+						"$ref": "#/components/schemas/RiveLayer/properties/artboard"
+					},
+					"animation": {
+						"$ref": "#/components/schemas/RiveLayer/properties/animation"
+					},
+					"repeat": {
+						"$ref": "#/components/schemas/RiveLayer/properties/repeat"
+					},
+					"time": {
+						"$ref": "#/components/schemas/RiveLayer/properties/time"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/RiveLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildGradientLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A gradient layer inside a group: the same as GradientLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "height", "gradient"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/GradientLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/GradientLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/GradientLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/GradientLayer/properties/height"
+					},
+					"gradient": {
+						"$ref": "#/components/schemas/GradientLayer/properties/gradient"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/GradientLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildLineLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A line layer inside a group: the same as LineLayer, with no x or y because the group places it.",
+				"required": [
+					"kind",
+					"id",
+					"width",
+					"height",
+					"ax",
+					"ay",
+					"bx",
+					"by",
+					"cx",
+					"cy",
+					"thickness",
+					"roughness",
+					"brush",
+					"seed",
+					"fill"
+				],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/LineLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/LineLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/LineLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width of the stroke's box in canvas units. Always needed, even in a vertical group, because the points are set against it."
+					},
+					"height": {
+						"$ref": "#/components/schemas/LineLayer/properties/height"
+					},
+					"ax": {
+						"$ref": "#/components/schemas/LineLayer/properties/ax"
+					},
+					"ay": {
+						"$ref": "#/components/schemas/LineLayer/properties/ay"
+					},
+					"bx": {
+						"$ref": "#/components/schemas/LineLayer/properties/bx"
+					},
+					"by": {
+						"$ref": "#/components/schemas/LineLayer/properties/by"
+					},
+					"cx": {
+						"$ref": "#/components/schemas/LineLayer/properties/cx"
+					},
+					"cy": {
+						"$ref": "#/components/schemas/LineLayer/properties/cy"
+					},
+					"points": {
+						"$ref": "#/components/schemas/LineLayer/properties/points"
+					},
+					"thickness": {
+						"$ref": "#/components/schemas/LineLayer/properties/thickness"
+					},
+					"roughness": {
+						"$ref": "#/components/schemas/LineLayer/properties/roughness"
+					},
+					"brush": {
+						"$ref": "#/components/schemas/LineLayer/properties/brush"
+					},
+					"seed": {
+						"$ref": "#/components/schemas/LineLayer/properties/seed"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/LineLayer/properties/fill"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/LineLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildBoxLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A box layer inside a group: the same as BoxLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "height", "rotation"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/BoxLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/BoxLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/BoxLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"height": {
+						"$ref": "#/components/schemas/BoxLayer/properties/height"
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/BoxLayer/properties/rotation"
+					},
+					"fill": {
+						"$ref": "#/components/schemas/BoxLayer/properties/fill"
+					},
+					"radius": {
+						"$ref": "#/components/schemas/BoxLayer/properties/radius"
+					},
+					"radii": {
+						"$ref": "#/components/schemas/BoxLayer/properties/radii"
+					},
+					"stroke": {
+						"$ref": "#/components/schemas/BoxLayer/properties/stroke"
+					},
+					"opacity": {
+						"$ref": "#/components/schemas/BoxLayer/properties/opacity"
+					},
+					"shadow": {
+						"$ref": "#/components/schemas/BoxLayer/properties/shadow"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/BoxLayer/properties/hidden"
+					}
+				}
+			},
+			"ChildIconLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "An icon layer inside a group: the same as IconLayer, with no x or y because the group places it.",
+				"required": ["kind", "id", "rotation", "source", "name"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/IconLayer/properties/kind"
+					},
+					"id": {
+						"$ref": "#/components/schemas/IconLayer/properties/id"
+					},
+					"description": {
+						"$ref": "#/components/schemas/IconLayer/properties/description"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the group's width. Needed in a horizontal group."
+					},
+					"rotation": {
+						"$ref": "#/components/schemas/IconLayer/properties/rotation"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/IconLayer/properties/hidden"
+					},
+					"source": {
+						"$ref": "#/components/schemas/IconLayer/properties/source"
+					},
+					"name": {
+						"$ref": "#/components/schemas/IconLayer/properties/name"
+					},
+					"variant": {
+						"$ref": "#/components/schemas/IconLayer/properties/variant"
+					},
+					"color": {
+						"$ref": "#/components/schemas/IconLayer/properties/color"
+					},
+					"strokeWidth": {
+						"$ref": "#/components/schemas/IconLayer/properties/strokeWidth"
+					},
+					"placeholder": {
+						"$ref": "#/components/schemas/IconLayer/properties/placeholder"
+					}
+				}
+			},
+			"ChildGroupLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "A group inside a group, such as a row of icons in a vertical stack. It works like GroupLayer, has no x or y, and cannot hold another group.",
+				"required": ["kind", "id", "direction", "gap", "align", "children"],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["group"]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Unique within the image, counting the layers inside groups"
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1,
+						"description": "What the group is for and how to fill or change it"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. Leave out in a vertical group to take the outer group's width. Needed in a horizontal group."
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["vertical", "horizontal"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right"
+					},
+					"gap": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Space between neighboring children, in canvas units"
+					},
+					"align": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child."
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the group and everything in it out of the canvas, images and videos but keeps it in the design"
+					},
+					"children": {
+						"type": "array",
+						"minItems": 1,
+						"description": "In stacking order: top to bottom, or left to right. Groups are not allowed here.",
+						"items": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/ChildTextLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildImageLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildRiveLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildLineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildBoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildIconLayer"
+								}
+							]
+						}
+					}
+				}
+			},
+			"GroupLayer": {
+				"type": "object",
+				"additionalProperties": false,
+				"description": "Stacks its children vertically or horizontally with a gap, starting at x, y. Its height follows from its contents. Each child takes the size it is drawn at: text after line wrapping and maxHeight shrinking, so longer or shorter text moves everything after it. Children have no x or y. A hidden child, and a text child with no text, take no space and no gap, as does a nested group with nothing to show. A rotated child turns around its center without changing the space it takes. There is no padding, wrapping or space between; in a horizontal group, children past the right edge stay in one row. generateImages reports where each child ended up. One level of nesting is allowed: a child can be a group, but that group cannot hold a group.",
+				"required": [
+					"kind",
+					"id",
+					"x",
+					"y",
+					"width",
+					"direction",
+					"gap",
+					"align",
+					"children"
+				],
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["group"]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"description": "Unique within the image, counting the layers inside groups"
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1,
+						"description": "What the group is for and how to fill or change it"
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units. The canvas is always 1080 units wide."
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"minimum": 1,
+						"description": "Width in canvas units. In a vertical group it is the default width of each child and the space align works within. A horizontal group starts at x and can be wider or narrower than its children."
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["vertical", "horizontal"],
+						"description": "vertical stacks the children top to bottom, horizontal sets them left to right"
+					},
+					"gap": {
+						"type": "number",
+						"minimum": 0,
+						"description": "Space between neighboring children, in canvas units"
+					},
+					"align": {
+						"type": "string",
+						"enum": ["start", "center", "end"],
+						"description": "Cross-axis alignment. In a vertical group: left, center or right within the group's width. In a horizontal group: top, middle or bottom within the height of its tallest child."
+					},
+					"hidden": {
+						"type": "boolean",
+						"description": "Leaves the group and everything in it out of the canvas, images and videos but keeps it in the design"
+					},
+					"children": {
+						"type": "array",
+						"minItems": 1,
+						"description": "In stacking order: top to bottom, or left to right",
+						"items": {
+							"oneOf": [
+								{
+									"$ref": "#/components/schemas/ChildTextLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildImageLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildRiveLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGradientLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildLineLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildBoxLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildIconLayer"
+								},
+								{
+									"$ref": "#/components/schemas/ChildGroupLayer"
+								}
+							]
+						}
+					}
+				}
+			},
+			"GroupChildPosition": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "groupId", "x", "y", "width", "height"],
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Id of the child layer"
+					},
+					"groupId": {
+						"type": "string",
+						"description": "Id of the group that holds it directly"
+					},
+					"x": {
+						"type": "number",
+						"description": "Left edge, in canvas units"
+					},
+					"y": {
+						"type": "number",
+						"description": "Top edge, in canvas units"
+					},
+					"width": {
+						"type": "number",
+						"description": "Width in canvas units"
+					},
+					"height": {
+						"type": "number",
+						"description": "Height in canvas units, as drawn"
 					}
 				}
 			}

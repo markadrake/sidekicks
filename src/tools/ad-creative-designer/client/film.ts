@@ -1,5 +1,5 @@
-import type { DesignImage, Layer, RiveLayer } from "./api.js";
-import { canvasWidth, drawStill, type Sources } from "./render.js";
+import type { DesignImage, LeafLayer, RiveLayer } from "./api.js";
+import { canvasWidth, drawStill, flattened, type Sources } from "./render.js";
 import { drawRiveFrame, releaseRiveCanvas, riveBytes } from "./rive-draw.js";
 import {
 	encodeMp4,
@@ -25,11 +25,12 @@ const boxOf = (layer: RiveLayer, layoutHeight: number) => {
 };
 
 export async function recordVideo(
-	image: DesignImage,
+	grouped: DesignImage,
 	layoutHeight: number,
 	sources: Sources,
 ): Promise<{ blob: Blob; width: number; height: number; seconds: number }> {
 	const size = evenSize(canvasWidth, layoutHeight);
+	const image = await flattened(grouped, layoutHeight, sources);
 	const rives = image.layers.filter(
 		(layer): layer is RiveLayer => layer.kind === "rive" && !layer.hidden,
 	);
@@ -78,7 +79,7 @@ export async function recordVideo(
 		const plays = image.plays ?? 1;
 		const { count, frameSeconds } = videoSamples(lead, plays);
 		const slices: Slice[] = [];
-		let batch: Layer[] = [];
+		let batch: LeafLayer[] = [];
 		let background = true;
 		const flush = async () => {
 			if (!batch.length && !background) return;

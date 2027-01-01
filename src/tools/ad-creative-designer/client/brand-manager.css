@@ -13,15 +13,7 @@ dialog {
 	inline-size: min(44rem, calc(100vw - 2rem));
 	max-block-size: calc(100dvh - 2rem);
 	margin: auto;
-	padding: var(--space-m);
-	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-	border-radius: 0.6rem;
-	background: var(--colour-surface);
-	color: var(--colour-text);
-
-	&::backdrop {
-		background: rgb(0 0 0 / 45%);
-	}
+	padding: 1.25rem;
 }
 
 header {
@@ -39,6 +31,12 @@ p:empty {
 	display: none;
 }
 
+p[data-empty] {
+	padding: var(--space-m);
+	color: var(--colour-text-dim);
+	text-align: center;
+}
+
 ul {
 	display: grid;
 	gap: var(--space-s);
@@ -49,6 +47,9 @@ li {
 	flex-wrap: wrap;
 	gap: var(--space-s);
 	align-items: center;
+	padding: var(--space-s);
+	border-radius: var(--radius-m);
+	background: var(--colour-surface-raised);
 
 	& figure {
 		display: grid;
@@ -56,9 +57,14 @@ li {
 		inline-size: 5rem;
 		block-size: 3rem;
 		margin: 0;
-		border-radius: 0.3rem;
-		background: #b8b8b8;
+		border-radius: var(--radius-s);
+		background: var(--colour-hover);
+		color: var(--colour-text-dim);
 		font-size: 0.75rem;
+
+		&:has(img) {
+			background: var(--colour-artwork-well);
+		}
 
 		& img {
 			max-inline-size: 100%;
@@ -68,6 +74,11 @@ li {
 
 	& input {
 		flex: 1 1 10rem;
+		background: var(--colour-surface);
+	}
+
+	& button:hover:not(:disabled) {
+		background: var(--colour-selected);
 	}
 }
 

@@ -8,7 +8,10 @@ export type RiveLayer = Schemas["RiveLayer"];
 export type LineLayer = Schemas["LineLayer"];
 export type BoxLayer = Schemas["BoxLayer"];
 export type Shadow = Schemas["Shadow"];
-export type Layer =
+export type GroupLayer = Schemas["GroupLayer"];
+export type GroupChildPosition = Schemas["GroupChildPosition"];
+export type Layer = LeafLayer | GroupLayer;
+export type LeafLayer =
 	| TextLayer
 	| ImageLayer
 	| GradientLayer

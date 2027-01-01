@@ -43,9 +43,14 @@ async function call(path: string, body: object) {
 const design = (layers: object[]) => ({
 	title: "Corners",
 	description: "",
-	platform: "linkedin",
-	ratio: "1:1",
-	images: [{ background: { kind: "solid", color: "#102040" }, layers }],
+	images: [
+		{
+			platform: "linkedin",
+			ratio: "1:1",
+			background: { kind: "solid", color: "#102040" },
+			layers,
+		},
+	],
 });
 
 const words = {

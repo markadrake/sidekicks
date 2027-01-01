@@ -39,10 +39,10 @@ function design(layer: object) {
 	return {
 		title: "Launch",
 		description: "A product launch",
-		platform: "x",
-		ratio: "4:5",
 		images: [
 			{
+				platform: "x",
+				ratio: "4:5",
 				background: { kind: "solid", color: "#102040" },
 				layers: [layer],
 			},

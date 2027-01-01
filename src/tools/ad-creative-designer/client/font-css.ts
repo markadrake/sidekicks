@@ -1,11 +1,17 @@
 import type { DesignImage, FontFiles } from "./api.js";
+import type { Item } from "./group.js";
+
+const fontsIn = (layers: readonly Item[]): string[] =>
+	layers.flatMap((layer) =>
+		layer.kind === "group"
+			? fontsIn(layer.children)
+			: layer.kind === "text"
+				? [layer.font]
+				: [],
+	);
 
 export const fontsOf = (images: DesignImage[]) => [
-	...new Set(
-		images.flatMap(({ layers }) =>
-			layers.flatMap((layer) => (layer.kind === "text" ? [layer.font] : [])),
-		),
-	),
+	...new Set(images.flatMap(({ layers }) => fontsIn(layers))),
 ];
 
 export const toFontCss = (name: string, { files }: FontFiles) =>

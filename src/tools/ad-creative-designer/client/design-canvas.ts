@@ -3,6 +3,7 @@ import type {
 	Gradient,
 	GradientLayer,
 	GradientStop,
+	GroupLayer,
 	Layer,
 	LineLayer,
 	RiveLayer,
@@ -18,7 +19,16 @@ import {
 	toPosition,
 } from "./gradient.js";
 import { type End, lineOf, moveEnd, type Point } from "./gradient-line.js";
-import { controlOf, placeLine, pointsOf } from "./line-stroke.js";
+import { type Box, everyLayer } from "./group.js";
+import {
+	addCorner,
+	controlOf,
+	cornersOf,
+	pickCorner,
+	pickedCorner,
+	placeLine,
+	pointsOf,
+} from "./line-stroke.js";
 import {
 	Artwork,
 	canvasWidth,
@@ -79,7 +89,7 @@ const ends = [
 ] as const;
 
 function handlesOf(layer: Layer) {
-	if (layer.kind === "line") return [];
+	if (layer.kind === "line" || layer.kind === "group") return [];
 	if (layer.kind === "text") return sides;
 	if (layer.kind === "icon") return corners;
 	if (
@@ -97,8 +107,8 @@ function handlesOf(layer: Layer) {
 
 const canTurn = (
 	layer: Layer,
-): layer is Exclude<Layer, GradientLayer | LineLayer> =>
-	layer.kind !== "gradient" && layer.kind !== "line";
+): layer is Exclude<Layer, GradientLayer | GroupLayer | LineLayer> =>
+	layer.kind !== "gradient" && layer.kind !== "group" && layer.kind !== "line";
 
 const turnArrow = "M5 17A12 12 0 0 1 17 5M13 1l4 4-4 4M1 13l4 4 4-4";
 
@@ -211,6 +221,7 @@ export class DesignCanvas extends HTMLElement {
 	constructor() {
 		super();
 		this.#stage.prepend(this.#artwork.frame);
+		this.#artwork.onPlace = () => this.#drawSelection();
 		this.#artwork.frame.addEventListener(
 			"load",
 			() => {
@@ -265,7 +276,7 @@ export class DesignCanvas extends HTMLElement {
 		this.#drawSelection();
 		this.#resume(editingId);
 		this.#rive.sync(
-			view.image.layers.filter((layer) => layer.kind === "rive"),
+			this.#artwork.drawn.filter((layer) => layer.kind === "rive"),
 			view.sources,
 		);
 	}
@@ -307,6 +318,7 @@ export class DesignCanvas extends HTMLElement {
 		if (!this.#view) return;
 		const { image, height } = this.#view;
 		for (const layer of image.layers) {
+			if (layer.kind === "group") continue;
 			if (layer.kind === "image" && layer.fullWidth) {
 				layer.x = 0;
 				layer.width = canvasWidth;
@@ -346,7 +358,19 @@ export class DesignCanvas extends HTMLElement {
 		return this.#sizeOf(layer).height;
 	}
 
+	boxOf(layer: Layer): Box {
+		const placed = this.#artwork.boxes.get(layer.id);
+		if (placed) {
+			const { x, y, width, height } = placed;
+			return { x, y, width, height };
+		}
+		const { width, height } = this.#sizeOf(layer);
+		return { x: layer.x, y: topOf(layer, height), width, height };
+	}
+
 	#sizeOf(layer: Layer): { width: number; height: number } {
+		if (layer.kind === "group")
+			return this.#artwork.boxes.get(layer.id) ?? { width: 0, height: 0 };
 		const element = this.#artwork.elementOf(layer);
 		if (!element) return { width: 0, height: 0 };
 		const { width, height } = getComputedStyle(element);
@@ -359,7 +383,27 @@ export class DesignCanvas extends HTMLElement {
 	#drawSelection(): void {
 		if (!this.#view) return;
 		const { image, selection } = this.#view;
+		const inside = everyLayer(
+			image.layers.flatMap((layer) =>
+				layer.kind === "group" ? layer.children : [],
+			),
+		).flatMap((child): HTMLElement[] => {
+			const box = selection.has(child.id)
+				? this.#artwork.boxes.get(child.id)
+				: undefined;
+			if (!box) return [];
+			const outline = document.createElement("div");
+			Object.assign(outline.style, {
+				left: `${box.x}px`,
+				top: `${box.y}px`,
+				width: `${box.width}px`,
+				height: `${box.height}px`,
+				transform: `rotate(${"rotation" in child ? child.rotation : 0}deg)`,
+			});
+			return [outline];
+		});
 		this.#overlay.replaceChildren(
+			...inside,
 			...image.layers
 				.filter((layer) => selection.has(layer.id))
 				.flatMap((layer): HTMLElement[] => {
@@ -412,8 +456,10 @@ export class DesignCanvas extends HTMLElement {
 	#lineSelection(layer: LineLayer): HTMLElement[] {
 		const { start, end, middle } = pointsOf(layer);
 		const bend = controlOf(start, end, middle);
+		const corners = cornersOf(layer);
 		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 		svg.dataset.guide = "";
+		svg.dataset.layer = layer.id;
 		svg.setAttribute("width", String(canvasWidth));
 		svg.setAttribute("height", String(this.#view?.height ?? 0));
 		Object.assign(svg.style, {
@@ -426,12 +472,18 @@ export class DesignCanvas extends HTMLElement {
 		const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
 		path.setAttribute(
 			"d",
-			`M${start.x} ${start.y}Q${bend.x} ${bend.y} ${end.x} ${end.y}`,
+			corners.length
+				? `M${[start, ...corners, end].map(({ x, y }) => `${x} ${y}`).join("L")}`
+				: `M${start.x} ${start.y}Q${bend.x} ${bend.y} ${end.x} ${end.y}`,
 		);
 		path.setAttribute("fill", "none");
 		path.setAttribute("stroke", "#1a8cff");
 		path.setAttribute("stroke-width", String(2.5 / this.#scale));
-		svg.append(path);
+		const grip = path.cloneNode() as SVGPathElement;
+		grip.setAttribute("stroke", "transparent");
+		grip.setAttribute("stroke-width", String(14 / this.#scale));
+		grip.style.pointerEvents = "stroke";
+		svg.append(grip, path);
 		const dot = (name: string, point: Point) => {
 			const handle = document.createElement("span");
 			handle.dataset.point = name;
@@ -439,10 +491,18 @@ export class DesignCanvas extends HTMLElement {
 			handle.style.top = `${point.y}px`;
 			return handle;
 		};
+		const picked = pickedCorner(layer);
 		return [
 			svg as unknown as HTMLElement,
 			dot("a", start),
-			dot("c", middle),
+			...(corners.length
+				? corners.map((point, index) => {
+						const handle = dot("p", point);
+						handle.dataset.index = String(index);
+						handle.toggleAttribute("data-active", index === picked);
+						return handle;
+					})
+				: [dot("c", middle)]),
 			dot("b", end),
 		];
 	}
@@ -662,6 +722,13 @@ export class DesignCanvas extends HTMLElement {
 			.elementFromPoint(event.clientX, event.clientY)
 			?.closest<HTMLElement>("[data-layer]")?.dataset.layer;
 		const layer = this.#view.image.layers.find((item) => item.id === id);
+		if (layer?.kind === "line") {
+			const added = addCorner(layer, this.#point(event));
+			if (added === undefined) return;
+			pickCorner(layer, added);
+			this.dispatchEvent(new CustomEvent("edit"));
+			return;
+		}
 		if (layer?.kind !== "text") return;
 		event.preventDefault();
 		this.#open(layer, event.clientX, event.clientY);
@@ -868,9 +935,18 @@ export class DesignCanvas extends HTMLElement {
 		const { image, selection } = this.#view;
 		if (this.#pressGuide(event, target)) return;
 		const held = target.dataset.point;
-		if (held === "a" || held === "b" || held === "c") {
+		const index = held === "p" ? Number(target.dataset.index) : undefined;
+		for (const layer of image.layers)
+			if (layer.kind === "line" && pickedCorner(layer) !== index) {
+				pickCorner(layer);
+				this.#drawSelection();
+			}
+		if (held === "a" || held === "b" || held === "c" || held === "p") {
 			const layer = image.layers.find(({ id }) => selection.has(id));
-			if (layer?.kind === "line") this.#bend(event, layer, held);
+			if (layer?.kind !== "line") return;
+			if (index === undefined)
+				this.#bend(event, layer, held as "a" | "b" | "c");
+			else this.#turnAt(event, layer, index);
 			return;
 		}
 		if (target.dataset.turn !== undefined) {
@@ -881,7 +957,7 @@ export class DesignCanvas extends HTMLElement {
 		}
 		if (target.dataset.side) {
 			const layer = image.layers.find(({ id }) => selection.has(id));
-			if (layer)
+			if (layer && layer.kind !== "group")
 				this.#track(
 					event,
 					this.#resize(
@@ -893,7 +969,10 @@ export class DesignCanvas extends HTMLElement {
 				);
 			return;
 		}
-		const id = target.closest<HTMLElement>("[data-layer]")?.dataset.layer;
+		const pressed = target.closest<HTMLElement>("[data-layer]")?.dataset.layer;
+		const id = image.layers.find((layer) =>
+			everyLayer([layer]).some((item) => item.id === pressed),
+		)?.id;
 		if (!id) {
 			this.#select();
 			return;
@@ -959,9 +1038,25 @@ export class DesignCanvas extends HTMLElement {
 		});
 	}
 
+	#turnAt(event: PointerEvent, layer: LineLayer, index: number): void {
+		pickCorner(layer, index);
+		this.#drawSelection();
+		const from = this.#point(event);
+		const { start, end, middle } = pointsOf(layer);
+		const corners = cornersOf(layer);
+		const held = corners[index]!;
+		this.#track(event, (point) => {
+			corners[index] = {
+				x: held.x + point.x - from.x,
+				y: held.y + point.y - from.y,
+			};
+			placeLine(layer, start, end, middle, corners);
+		});
+	}
+
 	#turn(
 		event: PointerEvent,
-		layer: Exclude<Layer, GradientLayer | LineLayer>,
+		layer: Exclude<Layer, GradientLayer | GroupLayer | LineLayer>,
 		cursor: string,
 	): void {
 		const { rotation } = layer;
@@ -999,7 +1094,7 @@ export class DesignCanvas extends HTMLElement {
 	}
 
 	#resize(
-		layer: Layer,
+		layer: Exclude<Layer, GroupLayer>,
 		from: Point,
 		side: number,
 		end: number,

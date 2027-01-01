@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HttpError } from "../../server/tool.ts";
 import { withBrowser } from "./browser.ts";
+import { leavesOf } from "./client/group.ts";
 import { iconKey } from "./client/icon-source.ts";
 import { platforms, sizeOf } from "./client/platforms.ts";
 import { followWords } from "./client/text-parts.ts";
@@ -12,14 +13,16 @@ import { iconSvg, iconVariants } from "./icons.ts";
 
 type Schemas = components["schemas"];
 type Design = Schemas["Design"];
-type Filled =
-	Schemas["TextLayer"] | Schemas["ImageLayer"] | Schemas["IconLayer"];
+type Filled = Extract<
+	ReturnType<typeof leavesOf>[number],
+	{ placeholder?: string }
+> & { kind: "text" | "image" | "icon" };
 
 export type ImageSource = (id: string) => Schemas["ImageFile"];
 
 const placeholderLayers = (images: Design["images"]) =>
 	images
-		.flatMap((image) => image.layers)
+		.flatMap((image) => leavesOf(image.layers))
 		.filter(
 			(layer): layer is Filled & { placeholder: string } =>
 				(layer.kind === "text" ||
@@ -60,7 +63,7 @@ const kinds = {
 } as const;
 
 async function swapIcon(
-	layer: Schemas["IconLayer"],
+	layer: Extract<Filled, { kind: "icon" }>,
 	name: string,
 	placeholder: string,
 ): Promise<void> {
@@ -125,46 +128,44 @@ function stored(id: string, imageSource: ImageSource): Schemas["ImageFile"] {
 }
 
 function resize(
-	design: Design,
+	images: Design["images"],
+	picked: number[],
 	{ platform, ratio }: Schemas["GenerateRequest"],
 ): void {
-	const heights = () =>
-		design.images.map((image) => {
-			const { width, height } = sizeOf(design, image);
-			return (1080 * height) / width;
-		});
-	const before = heights();
-	design.platform = platform ?? design.platform;
-	const { sizes, label } = platforms[design.platform];
-	if (ratio) {
-		if (!sizes[ratio])
-			throw new HttpError(400, `${label} has no ${ratio} ratio`);
-		design.ratio = ratio;
-		for (const image of design.images) delete image.ratio;
-	} else {
-		if (!sizes[design.ratio]) design.ratio = "4:5";
-		for (const image of design.images)
-			if (image.ratio && !sizes[image.ratio]) delete image.ratio;
-	}
-	heights().forEach((height, index) => {
-		const growth = height - (before[index] ?? 0);
-		for (const layer of design.images[index]?.layers ?? [])
+	const heightOf = (image: Schemas["Image"]) => {
+		const { width, height } = sizeOf(image);
+		return (1080 * height) / width;
+	};
+	for (const index of picked) {
+		const image = images[index] as Schemas["Image"];
+		const before = heightOf(image);
+		image.platform = platform ?? image.platform;
+		const { sizes, label } = platforms[image.platform];
+		if (ratio) {
+			if (!sizes[ratio])
+				throw new HttpError(
+					400,
+					`${label} has no ${ratio} ratio, so creative "${nameOf(image, index)}" cannot use it`,
+				);
+			image.ratio = ratio;
+		} else if (!sizes[image.ratio]) image.ratio = "4:5";
+		const growth = heightOf(image) - before;
+		for (const layer of image.layers)
 			layer.y += layer.kind === "text" && layer.growUp ? growth : growth / 2;
-	});
+	}
 }
 
 const draw = (input: {
-	design: Design;
-	index: number;
+	image: Schemas["Image"];
 	sources: [string, string][];
 	maxBytes: number;
-}) => `(async ({ design, index, sources, maxBytes }) => {
+}) => `(async ({ image, sources, maxBytes }) => {
 	const client = "/tools/ad-creative-designer/client/";
 	const { drawImage, toFile } = await import(client + "render.js");
 	const { sizeOf } = await import(client + "platforms.js");
-	const image = design.images[index];
-	const size = sizeOf(design, image);
-	const canvas = await drawImage(image, size, new Map(sources));
+	const size = sizeOf(image);
+	const placed = [];
+	const canvas = await drawImage(image, size, new Map(sources), undefined, placed);
 	let file = await toFile(canvas, "image/png");
 	if (file.size > maxBytes) file = await toFile(canvas, "image/jpeg");
 	const url = await new Promise((resolve, reject) => {
@@ -173,7 +174,12 @@ const draw = (input: {
 		reader.onerror = () => reject(reader.error);
 		reader.readAsDataURL(file);
 	});
-	return { ...size, mediaType: file.type, data: url.slice(url.indexOf(",") + 1) };
+	return {
+		...size,
+		mediaType: file.type,
+		data: url.slice(url.indexOf(",") + 1),
+		...(placed.length && { groupChildren: placed }),
+	};
 })(${JSON.stringify(input)})`;
 
 const slugOf = (title: string) =>
@@ -185,7 +191,7 @@ const slugOf = (title: string) =>
 		.slice(0, 60)
 		.replace(/^-+|-+$/g, "") || "untitled";
 
-const nameOf = (image: Design["images"][number], index: number) =>
+export const nameOf = (image: Design["images"][number], index: number) =>
 	image.name?.trim() || `Creative ${index + 1}`;
 
 export function creativesOf(
@@ -193,6 +199,8 @@ export function creativesOf(
 ): Schemas["DesignSummary"]["creatives"] {
 	return images.map((image, index) => ({
 		name: nameOf(image, index),
+		platform: image.platform,
+		ratio: image.ratio,
 		placeholders: placeholdersOf([image]).map(({ name }) => name),
 	}));
 }
@@ -222,7 +230,7 @@ export async function generate(
 	const design = structuredClone(saved);
 	const picked = chosen(design.images, request.creative);
 	await fill(design.images, request.values, imageSource);
-	resize(design, request);
+	resize(design.images, picked, request);
 
 	const sourceOf = (id: string): [string, string] => {
 		const { mediaType, data } = stored(id, imageSource);
@@ -233,12 +241,13 @@ export async function generate(
 			data: string;
 		})[] = [];
 		for (const index of picked) {
-			const image = design.images[index] as Design["images"][number];
-			const sources = image.layers.flatMap((layer) =>
+			const image = design.images[index] as Schemas["Image"];
+			const leaves = leavesOf(image.layers);
+			const sources = leaves.flatMap((layer) =>
 				layer.kind === "image" ? [layer.imageId] : [],
 			);
 			const icons = await Promise.all(
-				image.layers
+				leaves
 					.filter((layer) => layer.kind === "icon")
 					.map(
 						async (layer): Promise<[string, string]> => [
@@ -250,10 +259,9 @@ export async function generate(
 			files.push(
 				await evaluate(
 					draw({
-						design,
-						index,
+						image,
 						sources: [...[...new Set(sources)].map(sourceOf), ...icons],
-						maxBytes: platforms[design.platform].maxBytes,
+						maxBytes: platforms[image.platform].maxBytes,
 					}),
 				),
 			);
@@ -268,7 +276,7 @@ export async function generate(
 	await mkdir(folder, { recursive: true });
 	const slug = slugOf(design.title);
 	const images = await Promise.all(
-		drawn.map(async ({ data, mediaType, width, height }, at) => {
+		drawn.map(async ({ data, mediaType, width, height, groupChildren }, at) => {
 			const index = picked[at] ?? at;
 			const extension = mediaType === "image/png" ? "png" : "jpg";
 			const path = join(
@@ -283,6 +291,7 @@ export async function generate(
 				width,
 				height,
 				bytes: bytes.length,
+				...(groupChildren && { groupChildren }),
 				...(request.includeData && { data }),
 			};
 		}),

@@ -1,6 +1,7 @@
 import type {
 	BoxLayer,
 	GradientLayer,
+	GroupLayer,
 	IconLayer,
 	ImageLayer,
 	Layer,
@@ -9,6 +10,7 @@ import type {
 	TextLayer,
 	TypeStyle,
 } from "./api.js";
+import { isGroup } from "./group.js";
 import { button, find, icon, shadow } from "./element.js";
 import { withFill } from "./gradient.js";
 import { angleOf } from "./gradient-line.js";
@@ -45,6 +47,7 @@ const headings: Record<Layer["kind"], string> = {
 	line: "Line",
 	box: "Box",
 	icon: "Icon",
+	group: "Group",
 };
 
 type StyleSet = {
@@ -87,11 +90,14 @@ export class LayerSettings extends HTMLElement {
 			<fieldset><legend>Center on canvas</legend></fieldset>
 			<fieldset><legend>Align to edge</legend></fieldset>
 		</nav>
+		<button type="button" name="group">Group</button>
 		<form></form>
 		<font-browser></font-browser>`,
 	);
 	#browser = find<FontBrowser>(this.#root, "font-browser");
 	heightOf: (layer: Layer) => number = () => 0;
+	widthOf: (layer: Layer) => number = () => 0;
+	isChild: (layer: Layer) => boolean = () => false;
 	sourceOf: (layer: ImageLayer) => string = () => "";
 	colorableOf: (layer: IconLayer) => boolean = () => false;
 	loadFont: (name: string) => Promise<boolean> = async () => false;
@@ -135,6 +141,9 @@ export class LayerSettings extends HTMLElement {
 			"submit",
 			(event) => event.preventDefault(),
 		);
+		find(this.#root, '[name="group"]').addEventListener("click", () =>
+			this.dispatchEvent(new CustomEvent("group")),
+		);
 		this.#browser.load = (name) => this.loadFont(name);
 		this.#browser.addEventListener("pick", (event) => {
 			const font = (event as CustomEvent<string>).detail;
@@ -155,7 +164,17 @@ export class LayerSettings extends HTMLElement {
 	show(selected: Layer[]): void {
 		this.hidden = selected.length === 0;
 		this.#selected = selected;
-		find(this.#root, "nav").hidden = !this.#selected.length;
+		const isInside = selected.some((layer) => this.isChild(layer));
+		find(this.#root, "nav").hidden = !this.#selected.length || isInside;
+		find(this.#root, "fieldset").hidden = selected.some(
+			(layer) => layer.kind === "group",
+		);
+		find(this.#root, '[name="group"]').hidden =
+			selected.length < 2 ||
+			isInside ||
+			selected.some(
+				(layer) => layer.kind === "group" && layer.children.some(isGroup),
+			);
 		this.#showLocks();
 		const form = find<HTMLFormElement>(this.#root, "form");
 		const texts = this.#texts();
@@ -449,7 +468,8 @@ export class LayerSettings extends HTMLElement {
 
 	#isLocked(lock: Lock): boolean {
 		return (
-			this.#selected.length > 0 && this.#selected.every((layer) => layer[lock])
+			this.#selected.length > 0 &&
+			this.#selected.every((layer) => layer.kind !== "group" && layer[lock])
 		);
 	}
 
@@ -465,6 +485,7 @@ export class LayerSettings extends HTMLElement {
 	#toggleLock(lock: Lock): void {
 		const isLocked = this.#isLocked(lock);
 		for (const layer of this.#selected) {
+			if (layer.kind === "group") continue;
 			if (isLocked) delete layer[lock];
 			else layer[lock] = true;
 		}
@@ -523,6 +544,15 @@ export class LayerSettings extends HTMLElement {
 		this.#colors = undefined;
 		const heading = document.createElement("h2");
 		heading.textContent = headings[layer.kind];
+		if (layer.kind === "group") {
+			form.replaceChildren(
+				heading,
+				...this.#groupFields(layer),
+				this.#description(layer),
+			);
+			return;
+		}
+		const isChild = this.isChild(layer);
 		const placement = [
 			this.#position(
 				"X",
@@ -547,12 +577,13 @@ export class LayerSettings extends HTMLElement {
 				},
 			),
 		];
+		if (isChild) placement.length = 0;
 		if (layer.kind !== "line") {
 			placement.push(
 				this.#position(
 					"Width",
 					() => layer.kind === "image" && Boolean(layer.fullWidth),
-					() => layer.width,
+					() => layer.width ?? this.widthOf(layer),
 					(value) => {
 						layer.width = value;
 					},
@@ -598,11 +629,16 @@ export class LayerSettings extends HTMLElement {
 	#gradient(layer: GradientLayer): HTMLElement {
 		const editor = document.createElement("gradient-editor") as GradientEditor;
 		editor.addEventListener("edit", () => this.#edited());
-		this.#syncs.push(() => editor.show(layer.gradient, layer));
+		this.#syncs.push(() =>
+			editor.show(layer.gradient, this.#boxSize(layer, layer.height)),
+		);
 		return editor;
 	}
 
-	#fields(layer: Layer, placement: HTMLElement[]): HTMLElement[] {
+	#fields(
+		layer: Exclude<Layer, GroupLayer>,
+		placement: HTMLElement[],
+	): HTMLElement[] {
 		switch (layer.kind) {
 			case "text":
 				return this.#textFields(layer, placement);
@@ -652,9 +688,19 @@ export class LayerSettings extends HTMLElement {
 		);
 	}
 
+	#boxSize(layer: Layer & { width?: number }, height: number) {
+		return { width: layer.width ?? this.widthOf(layer), height };
+	}
+
 	#refit(layer: LineLayer): void {
-		const { start, end, middle } = pointsOf(layer);
-		placeLine(layer, start, end, middle);
+		const isChild = this.isChild(layer);
+		const placed = isChild ? { ...layer, x: 0, y: 0 } : layer;
+		const { start, end, middle } = pointsOf(placed);
+		placeLine(placed, start, end, middle);
+		if (!isChild) return;
+		const { x, y, ...shape } = placed;
+		Object.assign(layer, shape);
+		if (!shape.points) delete layer.points;
 	}
 
 	#lineFields(layer: LineLayer, placement: HTMLElement[]): HTMLElement[] {
@@ -733,7 +779,7 @@ export class LayerSettings extends HTMLElement {
 		editor.addEventListener("edit", () => this.#edited());
 		this.#syncs.push(() => {
 			if (!layer.fill || layer.fill.kind === "solid") return;
-			editor.show(layer.fill, layer);
+			editor.show(layer.fill, this.#boxSize(layer, layer.height));
 		});
 		return editor;
 	}
@@ -910,6 +956,86 @@ export class LayerSettings extends HTMLElement {
 		return fields;
 	}
 
+	#groupFields(layer: GroupLayer): HTMLElement[] {
+		const isChild = this.isChild(layer);
+		const isVertical = layer.direction === "vertical";
+		const rebuild = () =>
+			this.#build(find<HTMLFormElement>(this.#root, "form"), layer);
+		const position = isChild
+			? []
+			: (["x", "y"] as const).map((key) =>
+					this.#number(
+						key.toUpperCase(),
+						{},
+						() => layer[key],
+						(value) => {
+							layer[key] = value;
+						},
+					),
+				);
+		return [
+			this.#select(
+				"Direction",
+				[
+					["vertical", "Vertical"],
+					["horizontal", "Horizontal"],
+				],
+				() => layer.direction,
+				(value) => {
+					if (value === layer.direction) return;
+					layer.direction = value as GroupLayer["direction"];
+					if (layer.direction === "horizontal") this.#shareWidth(layer);
+					rebuild();
+				},
+			),
+			this.#select(
+				"Align",
+				[
+					["start", isVertical ? "Left" : "Top"],
+					["center", isVertical ? "Center" : "Middle"],
+					["end", isVertical ? "Right" : "Bottom"],
+				],
+				() => layer.align,
+				(value) => {
+					layer.align = value as GroupLayer["align"];
+				},
+			),
+			this.#number(
+				"Gap",
+				{ min: 0 },
+				() => layer.gap,
+				(value) => {
+					layer.gap = value;
+				},
+			),
+			group(
+				...position,
+				this.#number(
+					"Width",
+					{ min: 1 },
+					() => layer.width ?? this.widthOf(layer),
+					(value) => {
+						layer.width = value;
+					},
+				),
+			),
+			...(isChild
+				? []
+				: [
+						button("Ungroup", "Ungroup", () =>
+							this.dispatchEvent(new CustomEvent("ungroup")),
+						),
+					]),
+		];
+	}
+
+	#shareWidth(layer: GroupLayer): void {
+		const { children, gap } = layer;
+		const width = layer.width ?? this.widthOf(layer);
+		const share = (width - gap * (children.length - 1)) / children.length;
+		for (const child of children) child.width ??= Math.max(1, share);
+	}
+
 	#textFields(layer: TextLayer, placement: HTMLElement[]): HTMLElement[] {
 		const text = document.createElement("textarea");
 		text.required = true;
@@ -1007,11 +1133,18 @@ export class LayerSettings extends HTMLElement {
 					this.#edited();
 				},
 			),
-			this.#toggle(
-				"Grow upward",
-				() => Boolean(layer.growUp),
-				() => this.dispatchEvent(new CustomEvent("grow-up", { detail: layer })),
-			),
+			...(this.isChild(layer)
+				? []
+				: [
+						this.#toggle(
+							"Grow upward",
+							() => Boolean(layer.growUp),
+							() =>
+								this.dispatchEvent(
+									new CustomEvent("grow-up", { detail: layer }),
+								),
+						),
+					]),
 			this.#toggle(
 				"Fade behind text",
 				() => Boolean(layer.fade),
@@ -1064,7 +1197,7 @@ export class LayerSettings extends HTMLElement {
 		this.#syncs.push(() => {
 			if (!layer.fill) return;
 			editor.show(layer.fill, {
-				width: layer.width,
+				width: layer.width ?? this.widthOf(layer),
 				height: this.heightOf(layer),
 			});
 		});
@@ -1199,7 +1332,10 @@ export class LayerSettings extends HTMLElement {
 				1,
 			),
 			group(
-				...(["fullWidth", "fullHeight"] as const).map((key) =>
+				...(this.isChild(layer)
+					? []
+					: (["fullWidth", "fullHeight"] as const)
+				).map((key) =>
 					this.#toggle(
 						key === "fullWidth" ? "Full width" : "Full height",
 						() => Boolean(layer[key]),
@@ -1223,6 +1359,7 @@ export class LayerSettings extends HTMLElement {
 				layer,
 				this.sourceOf(layer),
 				layer.height ?? this.heightOf(layer),
+				layer.width ?? this.widthOf(layer),
 			),
 		);
 		return picker;

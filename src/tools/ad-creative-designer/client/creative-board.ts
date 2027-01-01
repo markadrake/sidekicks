@@ -1,12 +1,12 @@
 import type { DesignImage, Layer, RiveLayer } from "./api.js";
 import { DesignCanvas } from "./design-canvas.js";
 import { button, dropdown, find, icon, shadow } from "./element.js";
+import { maxCreatives, platforms, sizeOf } from "./platforms.js";
 import { canvasWidth, type Sources } from "./render.js";
 
 export type Board = {
 	images: DesignImage[];
 	current: number;
-	limit: number;
 	warning: string;
 	sources: Sources;
 	selection: Set<string>;
@@ -25,6 +25,9 @@ class Creative {
 	readonly canvas = new DesignCanvas();
 	readonly item = document.createElement("li");
 	readonly #name = document.createElement("input");
+	readonly #platform = document.createElement("select");
+	readonly #ratio = document.createElement("select");
+	#ratiosOf: DesignImage["platform"] | undefined;
 	#image: DesignImage | undefined;
 	readonly #earlier: HTMLButtonElement;
 	readonly #later: HTMLButtonElement;
@@ -62,6 +65,18 @@ class Creative {
 		this.#name.addEventListener("keydown", ({ key }) => {
 			if (key === "Enter") this.#name.blur();
 		});
+		for (const [value, { label }] of Object.entries(platforms))
+			this.#platform.add(new Option(label, value));
+		for (const [select, key, label] of [
+			[this.#platform, "platform", "Platform"],
+			[this.#ratio, "ratio", "Ratio"],
+		] as const) {
+			select.name = key;
+			select.title = label;
+			select.addEventListener("change", () =>
+				send("resize", { index: position(), [key]: select.value }),
+			);
+		}
 		const copy = button("", "Copy this creative", () => {});
 		copy.append(icon(copyIcon));
 		const choices = dropdown(
@@ -83,6 +98,8 @@ class Creative {
 		share.append(copy, download, choices);
 		const menu = document.createElement("menu");
 		menu.append(
+			this.#platform,
+			this.#ratio,
 			share,
 			this.#duplicate,
 			this.#earlier,
@@ -140,7 +157,8 @@ class Creative {
 		this.#earlier.disabled = index === 0;
 		this.#later.disabled = index === images.length - 1;
 		this.#remove.disabled = images.length === 1;
-		this.#duplicate.disabled = images.length >= board.limit;
+		this.#duplicate.disabled = images.length >= maxCreatives;
+		this.#showSize(image, index);
 
 		const height = board.heightOf(image);
 		const scale =
@@ -157,6 +175,24 @@ class Creative {
 			sources,
 			selection: isCurrent ? board.selection : new Set(),
 		});
+	}
+
+	#showSize(image: DesignImage, index: number): void {
+		const { platform, ratio } = image;
+		if (this.#ratiosOf !== platform) {
+			this.#ratiosOf = platform;
+			this.#ratio.replaceChildren(
+				...Object.keys(platforms[platform].sizes).map(
+					(value) => new Option(value, value),
+				),
+			);
+		}
+		if (this.#platform.value !== platform) this.#platform.value = platform;
+		if (this.#ratio.value !== ratio) this.#ratio.value = ratio;
+		const { width, height } = sizeOf(image);
+		this.#platform.ariaLabel = `Platform of creative ${index + 1}`;
+		this.#ratio.ariaLabel = `Ratio of creative ${index + 1}`;
+		this.#ratio.title = `Ratio: ${width} × ${height} pixels`;
 	}
 }
 
@@ -218,7 +254,7 @@ export class CreativeBoard extends HTMLElement {
 		for (const insert of this.#list.querySelectorAll<HTMLButtonElement>(
 			":scope > button",
 		))
-			insert.disabled = board.images.length >= board.limit;
+			insert.disabled = board.images.length >= maxCreatives;
 		this.#paint();
 	}
 
@@ -234,6 +270,10 @@ export class CreativeBoard extends HTMLElement {
 
 	heightOf(layer: Layer): number {
 		return this.#canvas().heightOf(layer);
+	}
+
+	boxOf(layer: Layer) {
+		return this.#canvas().boxOf(layer);
 	}
 
 	playRive(layer: RiveLayer): Promise<void> {

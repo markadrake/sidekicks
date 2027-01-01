@@ -2,13 +2,17 @@
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr);
 	min-inline-size: 0;
-	background: color-mix(in srgb, var(--colour-text) 12%, var(--colour-surface));
+	background: var(--colour-backdrop);
 }
 
 p {
 	grid-row: 1;
 	padding: var(--space-s) 3.5rem;
-	background: #fff3cd;
+	border-block-end: 1px solid var(--colour-border);
+	background: var(--colour-warning-surface);
+	color: var(--colour-warning-text);
+	font-size: var(--font-size-s);
+	text-align: center;
 
 	&:empty {
 		display: none;
@@ -22,12 +26,19 @@ ol {
 	align-items: safe center;
 	gap: var(--space-m);
 	overflow: auto;
+	scrollbar-width: thin;
 	padding: var(--space-m);
 	padding-block-end: 4.5rem;
 
 	& > button {
 		flex: none;
 		padding: 0.5rem 0.75rem;
+		border-radius: var(--radius-pill);
+		color: var(--colour-text-dim);
+
+		&:hover {
+			color: var(--colour-text);
+		}
 
 		&:last-child {
 			inline-size: 9rem;
@@ -40,13 +51,35 @@ li {
 	display: grid;
 	gap: var(--space-s);
 
+	& design-canvas {
+		justify-self: center;
+	}
+
 	&[aria-current="true"] {
 		position: relative;
 		z-index: 1;
 
 		& design-canvas {
-			outline: 3px solid var(--colour-accent);
+			outline: 2px solid var(--colour-accent);
 			outline-offset: 3px;
+		}
+	}
+
+	& menu > button,
+	& menu > span > button {
+		display: grid;
+		place-items: center;
+		min-inline-size: 2rem;
+		block-size: 2rem;
+		padding: 0 0.4rem;
+		border-color: transparent;
+		border-radius: var(--radius-pill);
+		background: transparent;
+		color: var(--colour-text-dim);
+
+		&:hover:not(:disabled) {
+			background: var(--colour-hover);
+			color: var(--colour-text);
 		}
 	}
 
@@ -71,17 +104,14 @@ li {
 		padding-inline: 0.35rem;
 		background: transparent;
 		border-color: transparent;
+		color: var(--colour-text-dim);
 		text-overflow: ellipsis;
-
-		&::placeholder {
-			color: inherit;
-			opacity: 1;
-		}
 
 		&:hover,
 		&:focus {
-			background: #ffffff;
-			border-color: color-mix(in srgb, currentcolor 40%, transparent);
+			background: var(--colour-surface-raised);
+			border-color: var(--colour-border);
+			color: var(--colour-text);
 		}
 	}
 
@@ -91,5 +121,15 @@ li {
 		align-items: center;
 		justify-content: end;
 		block-size: 2rem;
+
+		& select {
+			block-size: 2rem;
+			padding: 0 var(--space-s);
+			font-size: var(--font-size-s);
+		}
+
+		& select + select {
+			margin-inline-end: auto;
+		}
 	}
 }

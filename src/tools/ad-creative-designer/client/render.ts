@@ -4,12 +4,23 @@ import type {
 	DesignImage,
 	ImageLayer,
 	Layer,
+	LeafLayer,
 	LineLayer,
 	RiveLayer,
 	Gradient,
+	GroupChildPosition,
 	TextLayer,
 } from "./api.js";
 import { type Box, hex, lineOf, toCss, toCssWithin } from "./gradient-line.js";
+import {
+	type Group,
+	isGroup,
+	leafWidths,
+	leavesOf,
+	type Placed,
+	placeGroup,
+	takesRoom,
+} from "./group.js";
 import { iconKey, iconUrl } from "./icon-source.js";
 import { strokeOf } from "./line-stroke.js";
 import type { Size } from "./platforms.js";
@@ -21,11 +32,13 @@ export const canvasHeight = ({ width, height }: Size) =>
 	(canvasWidth * height) / width;
 
 export const rotationOf = (layer: Layer) =>
-	layer.kind === "gradient" || layer.kind === "line" ? 0 : layer.rotation;
+	layer.kind === "gradient" || layer.kind === "line" || layer.kind === "group"
+		? 0
+		: layer.rotation;
 
 export type Sources = Map<string, string>;
 
-function createLayer({ id, kind }: Layer, still?: string): HTMLElement {
+function createLayer({ id, kind }: LeafLayer, still?: string): HTMLElement {
 	const element = document.createElement(
 		still
 			? "img"
@@ -49,7 +62,7 @@ function createLayer({ id, kind }: Layer, still?: string): HTMLElement {
 
 const reuse = (
 	element: HTMLElement | null | undefined,
-	layer: Layer,
+	layer: LeafLayer,
 	still?: string,
 ) =>
 	element?.dataset.kind === (still ? "still" : layer.kind)
@@ -641,7 +654,7 @@ function paintBox(element: HTMLElement, layer: BoxLayer): void {
 
 function paintLayer(
 	element: HTMLElement,
-	layer: Layer,
+	layer: LeafLayer,
 	sources: Sources,
 	height: number,
 	caret?: Caret,
@@ -793,6 +806,18 @@ export class Artwork {
 		this.#caret = { id, anchor, focus };
 	}
 
+	readonly boxes = new Map<string, Placed>();
+	drawn: LeafLayer[] = [];
+	onPlace: () => void = () => {};
+	#sizes = new ResizeObserver(() => {
+		this.#place();
+		this.onPlace();
+	});
+
+	constructor() {
+		this.frame.addEventListener("load", () => this.#place(), true);
+	}
+
 	paint(
 		image: DesignImage,
 		height: number,
@@ -810,7 +835,10 @@ export class Artwork {
 		paintFrame(this.frame, image, height);
 		this.frame.style.transform = transform;
 		const elements = new Map<string, HTMLElement>();
-		image.layers.forEach((layer, index) => {
+		const layers = drawnLayers(image);
+		this.drawn = layers;
+		this.#sizes.disconnect();
+		layers.forEach((layer, index) => {
 			const still = stills?.get(layer.id);
 			const element = reuse(this.#elements.get(layer.id), layer, still);
 			elements.set(layer.id, element);
@@ -825,9 +853,43 @@ export class Artwork {
 				still,
 			);
 		});
-		while (this.frame.children.length > image.layers.length)
+		while (this.frame.children.length > layers.length)
 			this.frame.lastElementChild?.remove();
 		this.#elements = elements;
+		this.#place();
+		for (const group of image.layers.filter(isGroup))
+			for (const child of leavesOf(group.children)) {
+				const element = elements.get(child.id);
+				if (element) this.#sizes.observe(element);
+			}
+	}
+
+	#place(): void {
+		this.boxes.clear();
+		for (const group of this.#image?.layers.filter(isGroup) ?? []) {
+			placeGroup(
+				group,
+				group,
+				(id) => {
+					const element = this.#elements.get(id);
+					if (!element) return 0;
+					return Number.parseFloat(getComputedStyle(element).height) || 0;
+				},
+				this.boxes,
+			);
+			for (const child of leavesOf(group.children)) {
+				const element = this.#elements.get(child.id);
+				const box = this.boxes.get(child.id);
+				if (!element || !box) continue;
+				element.style.left = `${box.x}px`;
+				element.style.top = `${box.y}px`;
+				element.style.visibility = box.shown ? "" : "hidden";
+				const fade = child.kind === "text" && child.fade;
+				const backdrop = element.firstElementChild;
+				if (fade && backdrop instanceof HTMLElement)
+					backdrop.style.left = `${-box.x}px`;
+			}
+		}
 	}
 
 	async loaded(): Promise<void> {
@@ -838,9 +900,22 @@ export class Artwork {
 		);
 	}
 
-	elementOf(layer: Layer): HTMLElement | undefined {
+	elementOf(layer: { id: string }): HTMLElement | undefined {
 		return this.#elements.get(layer.id);
 	}
+}
+
+function drawnLayers({ layers }: DesignImage): LeafLayer[] {
+	return layers.flatMap((layer): LeafLayer[] => {
+		if (!isGroup(layer)) return [layer];
+		return leafWidths(layer, layer.width).map(([child, width]) => ({
+			...child,
+			x: layer.x,
+			y: layer.y,
+			width,
+			...(takesRoom(layer) && !child.hidden ? {} : { hidden: true }),
+		}));
+	});
 }
 
 async function stillAt(layer: RiveLayer, sources: Sources): Promise<string> {
@@ -858,6 +933,66 @@ async function stillAt(layer: RiveLayer, sources: Sources): Promise<string> {
 		height: layer.height,
 	});
 	return canvas.toDataURL("image/png");
+}
+
+function offscreen(): { artwork: Artwork; host: HTMLElement } {
+	const artwork = new Artwork();
+	const host = document.createElement("div");
+	host.style.position = "fixed";
+	host.style.left = "0";
+	host.style.top = "0";
+	host.style.opacity = "0";
+	host.style.pointerEvents = "none";
+	host.append(artwork.frame);
+	document.body.append(host);
+	return { artwork, host };
+}
+
+export async function flattened(
+	image: DesignImage,
+	layoutHeight: number,
+	sources: Sources,
+): Promise<DesignImage & { layers: LeafLayer[] }> {
+	if (!image.layers.some(isGroup))
+		return { ...image, layers: image.layers as LeafLayer[] };
+	const { artwork, host } = offscreen();
+	artwork.paint(image, layoutHeight, sources);
+	await artwork.loaded();
+	artwork.paint(image, layoutHeight, sources);
+	const layers = drawnLayers(image).flatMap((layer): LeafLayer[] => {
+		const box = artwork.boxes.get(layer.id);
+		if (!box) return [layer];
+		return box.shown ? [{ ...layer, x: box.x, y: box.y }] : [];
+	});
+	host.remove();
+	return { ...image, layers };
+}
+
+const rounded = (value: number) => Math.round(value * 100) / 100;
+
+function childPositions(
+	image: DesignImage,
+	boxes: ReadonlyMap<string, Placed>,
+) {
+	const within = (group: Group): GroupChildPosition[] =>
+		group.children.flatMap((child) => {
+			const box = boxes.get(child.id);
+			const inner = isGroup(child) ? within(child) : [];
+			if (!box?.shown) return inner;
+			const { x, y, width, height } = box;
+			return [
+				{
+					id: child.id,
+					groupId: group.id,
+					x: rounded(x),
+					y: rounded(y),
+					width: rounded(width),
+					height: rounded(height),
+				},
+				...inner,
+			];
+		});
+	return image.layers.filter(isGroup).flatMap(within);
 }
 
 async function rasterize(
@@ -887,21 +1022,13 @@ async function rasterize(
 
 export async function drawStill(
 	image: DesignImage,
-	layers: Layer[],
+	layers: LeafLayer[],
 	layoutHeight: number,
 	size: { width: number; height: number },
 	sources: Sources,
 	showBackground: boolean,
 ): Promise<HTMLCanvasElement> {
-	const artwork = new Artwork();
-	const host = document.createElement("div");
-	host.style.position = "fixed";
-	host.style.left = "0";
-	host.style.top = "0";
-	host.style.opacity = "0";
-	host.style.pointerEvents = "none";
-	host.append(artwork.frame);
-	document.body.append(host);
+	const { artwork, host } = offscreen();
 	const drawn = { ...image, layers };
 	artwork.paint(drawn, layoutHeight, sources);
 	await artwork.loaded();
@@ -923,26 +1050,20 @@ export async function drawImage(
 	size: Size,
 	sources: Sources,
 	stills?: ReadonlyMap<string, string>,
+	placed?: GroupChildPosition[],
 ): Promise<HTMLCanvasElement> {
 	const height = canvasHeight(size);
 	const frames = new Map(stills);
-	for (const layer of image.layers) {
+	for (const layer of drawnLayers(image)) {
 		if (layer.kind !== "rive" || frames.has(layer.id)) continue;
 		const still = await stillAt(layer, sources);
 		if (still) frames.set(layer.id, still);
 	}
-	const artwork = new Artwork();
-	const host = document.createElement("div");
-	host.style.position = "fixed";
-	host.style.left = "0";
-	host.style.top = "0";
-	host.style.opacity = "0";
-	host.style.pointerEvents = "none";
-	host.append(artwork.frame);
-	document.body.append(host);
+	const { artwork, host } = offscreen();
 	artwork.paint(image, height, sources, frames);
 	await artwork.loaded();
 	artwork.paint(image, height, sources, frames);
+	placed?.push(...childPositions(image, artwork.boxes));
 	const canvas = await rasterize(
 		artwork.frame,
 		size.width,

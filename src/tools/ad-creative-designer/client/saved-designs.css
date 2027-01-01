@@ -14,21 +14,14 @@ dialog {
 	block-size: min(40rem, calc(100dvh - 2rem));
 	max-block-size: none;
 	margin: auto;
-	padding: var(--space-m);
-	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-	border-radius: 0.6rem;
-	background: var(--colour-surface);
-	color: var(--colour-text);
-
-	&::backdrop {
-		background: rgb(0 0 0 / 45%);
-	}
+	padding: 1.25rem;
 
 	& > div {
 		flex: 1;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 0.25rem;
+		scrollbar-width: thin;
 	}
 }
 
@@ -61,13 +54,20 @@ p:empty {
 	display: none;
 }
 
+p[data-empty] {
+	padding: var(--space-l);
+	color: var(--colour-text-dim);
+	text-align: center;
+}
+
 section + section {
 	margin-block-start: var(--space-m);
 }
 
 h3 {
 	margin: 0 0 var(--space-s);
-	font-size: 0.9rem;
+	color: var(--colour-text-dim);
+	font-size: var(--font-size-s);
 	overflow-wrap: anywhere;
 }
 
@@ -84,6 +84,9 @@ li {
 
 	& > button:nth-child(2) {
 		padding-inline: 0.15rem;
+		border-color: transparent;
+		background: transparent;
+		color: var(--colour-text-dim);
 
 		& svg {
 			stroke-width: 3;
@@ -91,11 +94,28 @@ li {
 	}
 
 	& > button:first-child {
+		padding: 0.55rem 0.8rem;
+		border-radius: var(--radius-m);
 		text-align: start;
 
+		& strong {
+			font-weight: 600;
+		}
+
 		&[aria-current] {
-			background: var(--colour-accent);
-			color: var(--colour-on-accent);
+			border-color: var(--colour-border-strong);
+			background: var(--colour-selected);
+
+			& strong::before {
+				content: "";
+				display: inline-block;
+				inline-size: 0.45rem;
+				block-size: 0.45rem;
+				margin-inline-end: 0.45rem;
+				border-radius: 50%;
+				background: var(--colour-accent);
+				vertical-align: middle;
+			}
 		}
 
 		&[aria-busy="true"] {
@@ -113,7 +133,8 @@ li {
 		}
 
 		& small {
-			opacity: 0.7;
+			color: var(--colour-text-dim);
+			font-size: var(--font-size-s);
 		}
 	}
 }

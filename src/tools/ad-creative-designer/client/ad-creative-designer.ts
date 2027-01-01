@@ -1,5 +1,11 @@
 import type { Addable, AddMenu } from "./add-menu.js";
-import { newSeed, placeLine } from "./line-stroke.js";
+import {
+	newSeed,
+	pickCorner,
+	pickedCorner,
+	placeLine,
+	removeCorner,
+} from "./line-stroke.js";
 import "./add-menu.js";
 import {
 	api,
@@ -52,13 +58,22 @@ import {
 	pickStop,
 	removeStop,
 } from "./gradient.js";
+import {
+	type ChildItem,
+	everyLayer,
+	type GroupLayer,
+	isGroup,
+	type Item,
+	leavesOf,
+	parentOf,
+} from "./group.js";
 import { History } from "./history.js";
 import { InstalledFonts } from "./installed-fonts.js";
 import type { LayerList } from "./layer-list.js";
 import "./layer-list.js";
 import type { LayerSettings } from "./layer-settings.js";
 import "./layer-settings.js";
-import { platforms, ratioOf, sizeOf, warningFor } from "./platforms.js";
+import { maxCreatives, platforms, sizeOf, warningFor } from "./platforms.js";
 import { describeRive, isRive } from "./rive-draw.js";
 import {
 	canvasHeight,
@@ -71,7 +86,12 @@ import {
 import type { SavedDesigns } from "./saved-designs.js";
 import "./saved-designs.js";
 
-const blankImage = (): DesignImage => ({
+const blankImage = ({
+	platform,
+	ratio,
+}: Pick<DesignImage, "platform" | "ratio">): DesignImage => ({
+	platform,
+	ratio,
 	background: { kind: "solid", color: "#ffffff" },
 	layers: [],
 });
@@ -79,9 +99,7 @@ const blankImage = (): DesignImage => ({
 const blank = (): Design => ({
 	title: "",
 	description: "",
-	platform: "x",
-	ratio: "4:5",
-	images: [blankImage()],
+	images: [blankImage({ platform: "x", ratio: "4:5" })],
 });
 
 const toRounded = (content: object) =>
@@ -105,7 +123,7 @@ const pasteStep = 40;
 const imageIdsOf = (images: DesignImage[]) => [
 	...new Set(
 		images.flatMap(({ layers }) =>
-			layers.flatMap((layer) => {
+			leavesOf(layers).flatMap((layer) => {
 				if (layer.kind === "image") return [layer.imageId];
 				if (layer.kind === "rive") return [layer.fileId];
 				return [];
@@ -113,6 +131,37 @@ const imageIdsOf = (images: DesignImage[]) => [
 		),
 	),
 ];
+
+const startingGap = 24;
+
+function without(layers: Layer[], ids: Set<string>): Layer[] {
+	const within = (children: ChildItem[]): ChildItem[] =>
+		children.flatMap((child): ChildItem[] => {
+			if (ids.has(child.id)) return [];
+			if (child.kind !== "group") return [child];
+			child.children = within(child.children) as typeof child.children;
+			return child.children.length ? [child] : [];
+		});
+	return layers.flatMap((layer): Layer[] => {
+		if (ids.has(layer.id)) return [];
+		if (layer.kind !== "group") return [layer];
+		layer.children = within(layer.children);
+		return layer.children.length ? [layer] : [];
+	});
+}
+
+function grouped(layer: Layer, box: { width: number; height: number }) {
+	const child: Record<string, unknown> = { ...layer };
+	for (const key of ["x", "y", "lockCenterX", "lockCenterY", "growUp"])
+		delete child[key];
+	if (layer.kind === "image") {
+		if (layer.fullHeight) child.height = box.height;
+		delete child.fullWidth;
+		delete child.fullHeight;
+	}
+	child.width = box.width;
+	return child as ChildItem;
+}
 
 function grow({ layers }: DesignImage, by: number): void {
 	for (const layer of layers)
@@ -134,8 +183,6 @@ class AdCreativeDesigner extends HTMLElement {
 			<fieldset aria-label="Design">
 				<label>Title <input name="title"></label>
 				<label>Description <input name="description" placeholder="What this design is good for"></label>
-				<label>Platform <select name="platform"></select></label>
-				<label>Ratio <select name="ratio"></select></label>
 				<label>Brand <select name="brand"></select></label>
 				<label>Folder <input name="folder" list="folders" autocomplete="off"></label>
 				<datalist id="folders"></datalist>
@@ -155,7 +202,6 @@ class AdCreativeDesigner extends HTMLElement {
 		<header><button type="button" name="toggle-right"></button></header>
 		<aside aria-label="Settings">
 			<layer-settings></layer-settings>
-			<label>This creative's ratio <select name="image-ratio"></select></label>
 			<div role="group" aria-label="This creative">
 				<button type="button" name="as-image">Image</button>
 				<button type="button" name="as-video">Video</button>
@@ -194,31 +240,6 @@ class AdCreativeDesigner extends HTMLElement {
 
 	constructor() {
 		super();
-		const platform = this.#field<HTMLSelectElement>("platform");
-		for (const [value, { label }] of Object.entries(platforms))
-			platform.add(new Option(label, value));
-
-		this.#on("platform", "change", () =>
-			this.#resize((design) => {
-				const { sizes } = platforms[platform.value as Design["platform"]];
-				design.platform = platform.value as Design["platform"];
-				if (!sizes[design.ratio]) design.ratio = "4:5";
-				for (const image of design.images)
-					if (image.ratio && !sizes[image.ratio]) delete image.ratio;
-			}),
-		);
-		this.#on("ratio", "change", () =>
-			this.#resize((design) => {
-				design.ratio = this.#field("ratio").value as Design["ratio"];
-			}),
-		);
-		this.#on("image-ratio", "change", () =>
-			this.#resize(() => {
-				const { value } = this.#field("image-ratio");
-				if (value) this.#image.ratio = value as Design["ratio"];
-				else delete this.#image.ratio;
-			}),
-		);
 		for (const name of ["title", "description"] as const)
 			this.#on(name, "input", () => {
 				this.#design[name] = this.#field(name).value;
@@ -366,6 +387,11 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#settings.sourceOf = ({ imageId }) => this.#sources.get(imageId) ?? "";
 		this.#settings.loadFont = (name) => this.#fonts.ensure(name);
 		this.#settings.heightOf = (layer) => this.#board.heightOf(layer);
+		this.#settings.widthOf = (layer) => this.#board.boxOf(layer).width;
+		this.#settings.isChild = (layer) =>
+			Boolean(parentOf(this.#image.layers, layer.id));
+		this.#listen(this.#settings, "group", () => this.#group());
+		this.#listen(this.#settings, "ungroup", () => this.#ungroup());
 		this.#settings.colorableOf = (layer) => this.#colorable(layer);
 		this.#settings.playingOf = (layer) => this.#board.isRivePlaying(layer.id);
 		this.#settings.spanOf = (layer) =>
@@ -380,7 +406,7 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#board,
 			"rive-time",
 			({ id, time }) => {
-				const layer = this.#image.layers.find((item) => item.id === id);
+				const layer = this.#layer(id);
 				if (!layer || layer.kind !== "rive") return;
 				layer.time = Math.round(time * 1000) / 1000;
 				this.#show();
@@ -422,14 +448,15 @@ class AdCreativeDesigner extends HTMLElement {
 			this.#layers,
 			"move",
 			({ id, by }) => {
-				const { layers } = this.#image;
+				const layers: Item[] =
+					parentOf(this.#image.layers, id)?.children ?? this.#image.layers;
 				const from = layers.findIndex((layer) => layer.id === id);
 				layers.splice(from + by, 0, ...layers.splice(from, 1));
 				this.#show();
 			},
 		);
 		this.#listen<{ id: string }>(this.#layers, "toggle-hidden", ({ id }) => {
-			const layer = this.#image.layers.find((item) => item.id === id);
+			const layer = this.#layer(id);
 			if (!layer) return;
 			if (layer.hidden) delete layer.hidden;
 			else layer.hidden = true;
@@ -460,16 +487,23 @@ class AdCreativeDesigner extends HTMLElement {
 			({ id, title }) => this.#fromDialog(() => this.#delete(id, title)),
 		);
 		this.#listen<{ index: number }>(this.#board, "add", ({ index }) => {
-			this.#design.images.splice(index, 0, blankImage());
+			const { images } = this.#design;
+			images.splice(index, 0, blankImage(images[index - 1]!));
 			this.#goTo(index);
 		});
 		this.#listen<{ index: number }>(this.#board, "duplicate", ({ index }) => {
 			const { images } = this.#design;
 			const copy = structuredClone(images[index]!);
-			for (const layer of copy.layers) layer.id = crypto.randomUUID();
+			for (const layer of everyLayer(copy.layers))
+				layer.id = crypto.randomUUID();
 			images.splice(index + 1, 0, copy);
 			this.#goTo(index + 1);
 		});
+		this.#listen<
+			{ index: number } & Partial<Pick<DesignImage, "platform" | "ratio">>
+		>(this.#board, "resize", ({ index, ...wanted }) =>
+			this.#resize(this.#design.images[index]!, wanted),
+		);
 		this.#listen<{ from: number; to: number }>(
 			this.#board,
 			"move",
@@ -690,24 +724,8 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#show(): void {
-		const { platform, ratio, title, description } = this.#design;
-		const ratios = this.#field<HTMLSelectElement>("ratio");
-		ratios.replaceChildren(
-			...Object.entries(platforms[platform].sizes).map(
-				([value, { width, height }]) =>
-					new Option(`${value} (${width} × ${height})`, value),
-			),
-		);
-		this.#field<HTMLSelectElement>("image-ratio").replaceChildren(
-			new Option(`Same as post (${ratio})`, ""),
-			...Object.keys(platforms[platform].sizes).map(
-				(value) => new Option(value, value),
-			),
-		);
+		const { title, description } = this.#design;
 		for (const [name, value] of Object.entries({
-			platform,
-			ratio,
-			"image-ratio": this.#image.ratio ?? "",
 			title,
 			description,
 			folder: this.#design.folder ?? "",
@@ -733,8 +751,7 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#board.show({
 			images: this.#design.images,
 			current: this.#current,
-			limit: platforms[platform].maxImages,
-			warning: warningFor(this.#design),
+			warning: warningFor(this.#design.images),
 			sources: this.#sources,
 			selection: this.#selection,
 			heightOf: (image) => this.#heightOf(image),
@@ -761,7 +778,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	async #findColors(): Promise<void> {
-		const ids = this.#image.layers.flatMap((layer) =>
+		const ids = leavesOf(this.#image.layers).flatMap((layer) =>
 			layer.kind === "image" && this.#sources.has(layer.imageId)
 				? [layer.imageId]
 				: [],
@@ -778,7 +795,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#heightOf(image: DesignImage): number {
-		return canvasHeight(sizeOf(this.#design, image));
+		return canvasHeight(sizeOf(image));
 	}
 
 	#pick(color: string): void {
@@ -845,7 +862,7 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#remove(ids: Set<string>): void {
-		this.#image.layers = this.#image.layers.filter(({ id }) => !ids.has(id));
+		this.#image.layers = without(this.#image.layers, ids);
 		this.#selection = new Set(
 			[...this.#selection].filter((id) => !ids.has(id)),
 		);
@@ -893,7 +910,7 @@ class AdCreativeDesigner extends HTMLElement {
 					: Math.min(this.#current, restored.length - 1);
 		const moved = target !== this.#current;
 		this.#current = target;
-		const ids = new Set(this.#image.layers.map(({ id }) => id));
+		const ids = new Set(everyLayer(this.#image.layers).map(({ id }) => id));
 		this.#selection = new Set([...this.#selection].filter((id) => ids.has(id)));
 		this.#say(direction === "undo" ? "Undone" : "Redone");
 		this.#show();
@@ -946,6 +963,14 @@ class AdCreativeDesigner extends HTMLElement {
 		if (this.#isTyping(event) || !this.#selection.size) return;
 		event.preventDefault();
 		const [layer, ...others] = this.#selected();
+		if (!others.length && layer?.kind === "line") {
+			const corner = pickedCorner(layer);
+			if (corner !== undefined) {
+				removeCorner(layer, corner);
+				this.#show();
+				return;
+			}
+		}
 		const gradient = others.length ? undefined : gradientOn(layer);
 		if (gradient) {
 			const stop = pickedStop(gradient);
@@ -970,7 +995,9 @@ class AdCreativeDesigner extends HTMLElement {
 	}
 
 	#copyLayers(event: ClipboardEvent): void {
-		const layers = this.#selected();
+		const layers = this.#selected().map((layer) =>
+			parentOf(this.#image.layers, layer.id) ? this.#freed(layer) : layer,
+		);
 		if (!event.clipboardData || !layers.length || this.#isTyping(event)) return;
 		const copied: CopiedLayers = {
 			layers,
@@ -994,7 +1021,7 @@ class AdCreativeDesigner extends HTMLElement {
 				layer.x += pasteStep;
 				layer.y += pasteStep;
 			}
-		for (const layer of layers) layer.id = crypto.randomUUID();
+		for (const layer of everyLayer(layers)) layer.id = crypto.randomUUID();
 		existing.push(...layers);
 		this.#selection = new Set(layers.map(({ id }) => id));
 		this.#show();
@@ -1048,30 +1075,91 @@ class AdCreativeDesigner extends HTMLElement {
 		this.#attempt(() => this.#addImage(svg));
 	}
 
+	#layer(id: string): Layer | undefined {
+		return (everyLayer(this.#image.layers) as Layer[]).find(
+			(layer) => layer.id === id,
+		);
+	}
+
 	#selected(): Layer[] {
-		return this.#image.layers.filter((layer) => this.#selection.has(layer.id));
+		return (everyLayer(this.#image.layers) as Layer[]).filter((layer) =>
+			this.#selection.has(layer.id),
+		);
+	}
+
+	#freed(layer: Layer): Layer {
+		const { x, y, width } = this.#board.boxOf(layer);
+		return { ...layer, x, y, width } as Layer;
+	}
+
+	#group(): void {
+		const { layers } = this.#image;
+		const chosen = layers.filter((layer) => this.#selection.has(layer.id));
+		if (chosen.length < 2) return;
+		const placed = chosen
+			.map((layer) => ({ layer, box: this.#board.boxOf(layer) }))
+			.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+		const left = Math.min(...placed.map(({ box }) => box.x));
+		const top = Math.min(...placed.map(({ box }) => box.y));
+		const right = Math.max(...placed.map(({ box }) => box.x + box.width));
+		const group: GroupLayer = {
+			kind: "group",
+			id: crypto.randomUUID(),
+			x: left,
+			y: top,
+			width: Math.max(1, right - left),
+			direction: "vertical",
+			gap: startingGap,
+			align: "start",
+			children: placed.map(({ layer, box }) => grouped(layer, box)),
+		};
+		const at = layers.indexOf(chosen.at(-1)!) - chosen.length + 1;
+		const rest = layers.filter((layer) => !chosen.includes(layer));
+		rest.splice(at, 0, group);
+		this.#image.layers = rest;
+		this.#select(group.id);
+	}
+
+	#ungroup(): void {
+		const { layers } = this.#image;
+		const at = layers.findIndex((layer) => this.#selection.has(layer.id));
+		const group = layers[at];
+		if (group?.kind !== "group") return;
+		const freed = (group.children as Layer[]).map((child) => {
+			const layer = this.#freed(child);
+			if (group.hidden) layer.hidden = true;
+			return layer;
+		});
+		layers.splice(at, 1, ...freed);
+		this.#selection = new Set(freed.map(({ id }) => id));
+		this.#show();
 	}
 
 	#select(id?: string, add = false): void {
-		for (const layer of this.#image.layers) {
+		for (const layer of everyLayer(this.#image.layers) as Layer[]) {
 			const gradient = gradientOn(layer);
 			if (gradient) pickStop(gradient);
+			if (layer.kind === "line") pickCorner(layer);
 		}
 		if (id && add && this.#selection.has(id)) this.#selection.delete(id);
 		else {
-			if (!add) this.#selection.clear();
+			const isAlone = [...this.#selection, id ?? ""].some((item) =>
+				parentOf(this.#image.layers, item),
+			);
+			if (!add || isAlone) this.#selection.clear();
 			if (id) this.#selection.add(id);
 		}
 		this.#show();
 	}
 
-	#resize(change: (design: Design) => void): void {
-		const { images } = this.#design;
-		const before = images.map((image) => this.#heightOf(image));
-		change(this.#design);
-		images.forEach((image, index) => {
-			grow(image, this.#heightOf(image) - (before[index] ?? 0));
-		});
+	#resize(
+		image: DesignImage,
+		wanted: Partial<Pick<DesignImage, "platform" | "ratio">>,
+	): void {
+		const before = this.#heightOf(image);
+		Object.assign(image, wanted);
+		if (!platforms[image.platform].sizes[image.ratio]) image.ratio = "4:5";
+		grow(image, this.#heightOf(image) - before);
 		this.#show();
 	}
 
@@ -1239,7 +1327,7 @@ class AdCreativeDesigner extends HTMLElement {
 	async #loadIcons(images: DesignImage[]): Promise<boolean> {
 		let loaded = false;
 		for (const { layers } of images)
-			for (const layer of layers) {
+			for (const layer of leavesOf(layers)) {
 				if (layer.kind !== "icon" || this.#sources.has(iconKey(layer)))
 					continue;
 				const { source, name, variant } = layer;
@@ -1386,7 +1474,7 @@ class AdCreativeDesigner extends HTMLElement {
 	#draw(image: DesignImage): Promise<HTMLCanvasElement> {
 		return drawImage(
 			image,
-			sizeOf(this.#design, image),
+			sizeOf(image),
 			this.#sources,
 			this.#board.riveStills(image),
 		);
@@ -1410,27 +1498,21 @@ class AdCreativeDesigner extends HTMLElement {
 
 	async #copyCreative(image: DesignImage): Promise<void> {
 		const files = this.#filesOf(image);
-		await navigator.clipboard.writeText(toText(this.#design, image, files));
+		await navigator.clipboard.writeText(toText(image, files));
 		this.#say("Creative copied. Open any design and press ⌘V to paste it.");
 	}
 
 	async #pasteCreative({
 		image,
-		ratio,
-		height,
 		files,
 	}: NonNullable<ReturnType<typeof fromText>>): Promise<void> {
 		const design = this.#design;
-		const { sizes, label, maxImages } = platforms[design.platform];
-		if (design.images.length >= maxImages)
-			throw new Error(`${label} allows ${maxImages} creatives in one post`);
+		if (design.images.length >= maxCreatives)
+			throw new Error(`A design holds at most ${maxCreatives} creatives`);
 		for (const [id, file] of Object.entries(files ?? {}))
 			if (!this.#sources.has(id)) this.#sources.set(id, toSource(file));
 		await this.#load([image]);
 		if (this.#design !== design) return;
-		if (ratio === design.ratio || !sizes[ratio]) delete image.ratio;
-		else image.ratio = ratio;
-		grow(image, this.#heightOf(image) - height);
 		design.images.splice(this.#current + 1, 0, image);
 		this.#goTo(this.#current + 1);
 		this.#say("Creative pasted");
@@ -1438,8 +1520,8 @@ class AdCreativeDesigner extends HTMLElement {
 
 	async #copy(image: DesignImage): Promise<void> {
 		this.#say("Copying…");
-		const { width, height } = sizeOf(this.#design, image);
-		const { label, maxBytes } = platforms[this.#design.platform];
+		const { width, height } = sizeOf(image);
+		const { label, maxBytes } = platforms[image.platform];
 		const png = this.#draw(image).then((canvas) => toFile(canvas, "image/png"));
 		await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 		const { size } = await png;
@@ -1456,8 +1538,9 @@ class AdCreativeDesigner extends HTMLElement {
 			return;
 		}
 		this.#say("Preparing…");
-		const { platform, title, images } = this.#design;
-		const { width, height } = sizeOf(this.#design, image);
+		const { title, images } = this.#design;
+		const { platform, ratio } = image;
+		const { width, height } = sizeOf(image);
 		const position = images.length > 1 ? ` ${images.indexOf(image) + 1}` : "";
 		const canvas = await this.#draw(image);
 		let file = await toFile(canvas, "image/png");
@@ -1466,7 +1549,7 @@ class AdCreativeDesigner extends HTMLElement {
 		const link = document.createElement("a");
 		const extension = file.type === "image/png" ? "png" : "jpg";
 		link.href = URL.createObjectURL(file);
-		link.download = `${title.trim() || "Untitled"}${position} ${platform} ${ratioOf(this.#design, image).replace(":", "x")}.${extension}`;
+		link.download = `${title.trim() || "Untitled"}${position} ${platform} ${ratio.replace(":", "x")}.${extension}`;
 		link.click();
 		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 		this.#say(
@@ -1485,7 +1568,7 @@ class AdCreativeDesigner extends HTMLElement {
 		);
 		const link = document.createElement("a");
 		link.href = URL.createObjectURL(blob);
-		link.download = `${title.trim() || "Untitled"}${position} ${this.#design.platform} ${ratioOf(this.#design, image).replace(":", "x")}.mp4`;
+		link.download = `${title.trim() || "Untitled"}${position} ${image.platform} ${image.ratio.replace(":", "x")}.mp4`;
 		link.click();
 		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 		this.#say(

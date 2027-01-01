@@ -39,10 +39,10 @@ const file = (text: string) => ({
 const design = (imageId?: string) => ({
 	title: "Launch",
 	description: "A product launch",
-	platform: "x",
-	ratio: "4:5",
 	images: [
 		{
+			platform: "x",
+			ratio: "4:5",
 			background: { kind: "solid", color: "#102040" },
 			layers: [
 				{
@@ -154,13 +154,29 @@ test("invalid designs are refused", async () => {
 	for (const bad of [
 		design("0".repeat(64)),
 		{ ...design(), title: "" },
-		{ ...design(), ratio: "9:16" },
-		{ ...design(), ratio: "1.91:1" },
-		{ ...design(), images: [{ ...design().images[0], ratio: "1.91:1" }] },
+		{ ...design(), platform: "x" },
+		{ ...design(), ratio: "4:5" },
+		{ ...design(), images: [{ ...design().images[0], ratio: "9:16" }] },
+		{ ...design(), images: [{ ...design().images[0], platform: undefined }] },
+		{ ...design(), images: [{ ...design().images[0], ratio: undefined }] },
 		{ ...design(), images: [] },
 		{ ...design(), images: Array(21).fill(design().images[0]) },
 	])
 		assert.equal((await call("designs", bad)).status, 400);
+});
+
+test("1.91:1 on an x creative is refused, naming the creative", async () => {
+	const [image] = design().images;
+	const images = [
+		{ ...image, platform: "linkedin", ratio: "1.91:1" },
+		{ ...image, name: "Wide", ratio: "1.91:1" },
+	];
+	const reply = await call("designs", { ...design(), images });
+	assert.equal(reply.status, 400);
+	assert.equal(
+		reply.body.error,
+		'Creative "Wide": the 1.91:1 ratio is only for linkedin, and this creative is on x',
+	);
 });
 
 test("MCP saves, lists and deletes a design", async () => {
@@ -201,7 +217,7 @@ test("a wrong layer is named with only the errors of its kind", async () => {
 		lineHeight: 1.2,
 	};
 	const kinds =
-		"kind must be one of text, image, rive, gradient, line, box, icon";
+		"kind must be one of text, image, rive, gradient, line, box, icon, group";
 	const cases: [object[], string][] = [
 		[
 			[{ ...text, letterSpacing: "0.12em" }],

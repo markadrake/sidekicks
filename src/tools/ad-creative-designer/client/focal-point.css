@@ -1,7 +1,8 @@
 :host {
 	display: grid;
 	gap: 0.3rem;
-	font-size: 0.85rem;
+	font-size: var(--font-size-s);
+	color: var(--colour-text-dim);
 }
 
 header {
@@ -34,10 +35,10 @@ img {
 	block-size: 1.4rem;
 	padding: 0;
 	translate: -50% -50%;
-	border: 3px solid #ffffff;
+	border: 3px solid var(--colour-handle);
 	border-radius: 50%;
-	background: rgb(26 140 255 / 60%);
-	box-shadow: 0 0 0 1px #1d2b36;
+	background: color-mix(in srgb, var(--colour-guide) 60%, transparent);
+	box-shadow: 0 0 0 1px var(--colour-handle-edge);
 	cursor: grab;
 }
 
@@ -45,18 +46,13 @@ nav {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.25rem;
-
-	& [aria-pressed="true"] {
-		background: var(--colour-accent);
-		color: var(--colour-on-accent);
-	}
 }
 
 figure span {
 	position: absolute;
 	inset: 0 0 -0.6px;
 	border-radius: 0.3rem;
-	background: rgb(10 16 24 / 62%);
+	background: var(--colour-shade);
 	clip-path: polygon(
 		evenodd,
 		0 0,
@@ -86,7 +82,7 @@ figure span {
 		cursor: grabbing;
 
 		& span {
-			background: rgb(10 16 24 / 48%);
+			background: var(--colour-shade-light);
 		}
 
 		& [name="finder"] {
@@ -96,7 +92,7 @@ figure span {
 }
 
 [name="finder"] {
-	--ring: rgb(10 16 24 / 55%);
+	--ring: var(--colour-shade);
 
 	position: absolute;
 	inset: var(--top) calc(100% - var(--right)) calc(100% - var(--bottom))
@@ -106,9 +102,9 @@ figure span {
 	border-radius: 1px;
 	background: transparent;
 	box-shadow:
-		0 0 0 2.5px #ffffff,
+		0 0 0 2.5px var(--colour-handle),
 		0 0 0 3.5px var(--ring),
-		0 3px 12px 3px rgb(0 0 0 / 40%);
+		0 3px 12px 3px var(--colour-shade-light);
 	cursor: grab;
 	transition: box-shadow 150ms;
 
@@ -118,9 +114,9 @@ figure span {
 
 		outline: none;
 		box-shadow:
-			0 0 0 2.5px #ffffff,
+			0 0 0 2.5px var(--colour-handle),
 			0 0 0 4.5px var(--ring),
-			0 4px 16px 4px rgb(0 0 0 / 45%);
+			0 4px 16px 4px var(--colour-shade-light);
 	}
 }
 

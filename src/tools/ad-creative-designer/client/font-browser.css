@@ -13,15 +13,7 @@ dialog {
 	inline-size: min(64rem, calc(100vw - 2rem));
 	block-size: min(40rem, calc(100dvh - 2rem));
 	margin: auto;
-	padding: var(--space-m);
-	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-	border-radius: 0.6rem;
-	background: var(--colour-surface);
-	color: var(--colour-text);
-
-	&::backdrop {
-		background: rgb(0 0 0 / 45%);
-	}
+	padding: 1.25rem;
 }
 
 header {
@@ -45,18 +37,14 @@ header {
 	}
 }
 
-button[aria-pressed="true"] {
-	background: var(--colour-accent);
-	color: var(--colour-on-accent);
-}
-
 ul {
 	display: grid;
 	gap: var(--space-s);
 	align-content: start;
 	margin: 0;
-	padding: 0;
+	padding: 0.25rem;
 	overflow: auto;
+	scrollbar-width: thin;
 	list-style: none;
 
 	&[data-layout="grid"] {
@@ -73,9 +61,12 @@ li button {
 	gap: 0.15rem;
 	inline-size: 100%;
 	min-block-size: 4.5rem;
+	padding: 0.6rem 0.8rem;
+	border-radius: var(--radius-m);
 	text-align: start;
 
 	& span {
+		color: var(--colour-text-dim);
 		font-size: 0.75rem;
 	}
 

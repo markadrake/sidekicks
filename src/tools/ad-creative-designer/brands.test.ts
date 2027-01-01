@@ -48,9 +48,14 @@ const empty = { colors: [], typeStyles: [] };
 const design = (extra: object = {}) => ({
 	title: "Launch",
 	description: "A product launch",
-	platform: "x",
-	ratio: "4:5",
-	images: [{ background: { kind: "solid", color: "#102040" }, layers: [] }],
+	images: [
+		{
+			platform: "x",
+			ratio: "4:5",
+			background: { kind: "solid", color: "#102040" },
+			layers: [],
+		},
+	],
 	...extra,
 });
 const brands = async () => (await call("brands")).body.brands;

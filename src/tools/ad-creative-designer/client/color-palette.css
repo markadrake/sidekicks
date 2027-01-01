@@ -21,6 +21,12 @@ menu {
 		inline-size: 100%;
 		block-size: 1.8rem;
 		padding: 0;
+		border-color: var(--colour-border-strong);
+		border-radius: var(--radius-pill);
+
+		&:hover:not(:disabled) {
+			border-color: var(--colour-text);
+		}
 	}
 }
 
@@ -28,6 +34,11 @@ ul li {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 0.25rem;
+
+	& button {
+		border-color: transparent;
+		background: transparent;
+	}
 
 	& button:first-child {
 		display: flex;
@@ -39,8 +50,8 @@ ul li {
 			flex: none;
 			inline-size: 1.4rem;
 			block-size: 1.4rem;
-			border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-			border-radius: 0.2rem;
+			border: 1px solid var(--colour-border-strong);
+			border-radius: var(--radius-pill);
 		}
 
 		& span:last-child {
@@ -60,6 +71,11 @@ form {
 
 input[type="color"] {
 	inline-size: 2.5rem;
+}
+
+p {
+	color: var(--colour-text-dim);
+	font-size: var(--font-size-s);
 }
 
 [hidden] {

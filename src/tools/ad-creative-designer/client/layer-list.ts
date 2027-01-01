@@ -25,6 +25,8 @@ function nameOf(layer: Layer): string {
 			return "Box";
 		case "icon":
 			return layer.name;
+		case "group":
+			return "Group";
 	}
 }
 
@@ -38,15 +40,28 @@ export class LayerList extends HTMLElement {
 	show(layers: Layer[], selection: Set<string>): void {
 		find(this.#root, "p").hidden = layers.length > 0;
 		find(this.#root, "ol").replaceChildren(
-			...layers.map((layer) => this.#item(layer, selection)).reverse(),
+			...layers
+				.map((layer) =>
+					this.#item(layer, selection, (by) =>
+						this.#send("move", { id: layer.id, by }),
+					),
+				)
+				.reverse(),
 		);
 	}
 
-	#item(layer: Layer, selection: Set<string>): HTMLLIElement {
+	#send(type: string, detail: object): void {
+		this.dispatchEvent(new CustomEvent(type, { detail }));
+	}
+
+	#item(
+		layer: Layer,
+		selection: Set<string>,
+		move: (by: number) => void,
+	): HTMLLIElement {
 		const { id } = layer;
 		const name = nameOf(layer);
-		const send = (type: string, detail: object) =>
-			this.dispatchEvent(new CustomEvent(type, { detail }));
+		const send = (type: string, detail: object) => this.#send(type, detail);
 
 		const select = button("", `Select ${name}`, (event) =>
 			send("select", { id, add: event.shiftKey }),
@@ -70,7 +85,18 @@ export class LayerList extends HTMLElement {
 			toggle,
 			button("✕", `Remove ${name}`, () => send("remove", { id })),
 		);
-		this.#sortable(item, grip, (by) => send("move", { id, by }));
+		if (layer.kind === "group") {
+			const children = document.createElement("ol");
+			children.append(
+				...(layer.children as Layer[]).map((child) =>
+					this.#item(child, selection, (by) =>
+						send("move", { id: child.id, by: -by }),
+					),
+				),
+			);
+			item.append(children);
+		}
+		this.#sortable(item, grip, move);
 		return item;
 	}
 
@@ -87,7 +113,7 @@ export class LayerList extends HTMLElement {
 			if (start.button !== 0) return;
 			moved = false;
 			grip.setPointerCapture(start.pointerId);
-			const list = find(this.#root, "ol");
+			const list = item.parentElement!;
 			const box = item.getBoundingClientRect();
 			const slot = document.createElement("li");
 			slot.dataset.slot = "";

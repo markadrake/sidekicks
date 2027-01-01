@@ -68,9 +68,14 @@ const icon = (extra: object) => ({
 const design = (...layers: object[]) => ({
 	title: "Icons",
 	description: "",
-	platform: "linkedin",
-	ratio: "1:1",
-	images: [{ background: { kind: "solid", color: "#ffffff" }, layers }],
+	images: [
+		{
+			platform: "linkedin",
+			ratio: "1:1",
+			background: { kind: "solid", color: "#ffffff" },
+			layers,
+		},
+	],
 });
 
 async function finished(layer: object): Promise<Buffer> {

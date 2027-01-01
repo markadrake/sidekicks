@@ -1,16 +1,51 @@
 :root {
-	--colour-surface: #fdf6e3;
-	--colour-text: #1d2b36;
-	--colour-accent: #0b6e4f;
-	--colour-on-accent: #ffffff;
+	color-scheme: dark;
+	--colour-backdrop: #0c0c0c;
+	--colour-surface: #161616;
+	--colour-surface-overlay: #1c1c1c;
+	--colour-surface-raised: #232323;
+	--colour-hover: #2c2c2c;
+	--colour-selected: #3a3a3a;
+	--colour-border: rgb(255 255 255 / 8%);
+	--colour-border-strong: rgb(255 255 255 / 18%);
+	--colour-edge: rgb(255 255 255 / 16%);
+	--colour-text: #e7e7e7;
+	--colour-text-dim: #a8a8a8;
+	--colour-accent: #8ab4ff;
+	--colour-on-accent: #0b1526;
+	--colour-accent-soft: rgb(138 180 255 / 14%);
+	--colour-warning-surface: #2a2213;
+	--colour-warning-text: #ecd193;
+	--colour-scrim: rgb(0 0 0 / 66%);
+	--colour-shade: rgb(0 0 0 / 66%);
+	--colour-shade-light: rgb(0 0 0 / 48%);
+	--colour-shadow: rgb(0 0 0 / 55%);
+	--colour-artwork-well: #b8b8b8;
+	--colour-checker: #3a3a3a;
+	--colour-checker-alt: #555555;
+	--colour-guide: #1a8cff;
+	--colour-handle: #ffffff;
+	--colour-handle-edge: #000000;
 	--space-s: 0.5rem;
 	--space-m: 1rem;
 	--space-l: 2rem;
+	--space-xs: 0.25rem;
+	--radius-s: 0.5rem;
+	--radius-m: 0.75rem;
+	--radius-l: 1.25rem;
+	--radius-pill: 999px;
+	--font-size-s: 0.8rem;
+	--font-size-m: 0.875rem;
+	--font-size-l: 1.15rem;
+	--shadow-overlay: 0 12px 32px var(--colour-shadow);
 	overscroll-behavior-x: none;
+	background: var(--colour-surface);
+	scrollbar-color: var(--colour-selected) transparent;
 }
 
 body {
 	font-family: system-ui, sans-serif;
 	color: var(--colour-text);
 	margin: var(--space-l);
+	-webkit-font-smoothing: antialiased;
 }

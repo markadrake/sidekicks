@@ -6,7 +6,7 @@
 	display: grid;
 	grid-template: auto minmax(0, 1fr) / var(--left) minmax(0, 1fr) var(--right);
 	background: var(--colour-surface);
-	font-size: 0.9rem;
+	font-size: var(--font-size-m);
 }
 
 :host([aria-busy="true"]) {
@@ -37,13 +37,32 @@ header {
 	grid-area: 1 / 1;
 	z-index: 2;
 	display: flex;
-	gap: 0.25rem;
-	padding: var(--space-s) var(--space-m);
+	gap: 2px;
+	padding: var(--space-s);
+	background: var(--colour-surface);
 
 	& button {
 		flex: none;
-		padding-inline: 0.4rem;
-		font-size: 0.9rem;
+		padding-inline: 0.55rem;
+		border-radius: var(--radius-pill);
+		font-size: var(--font-size-m);
+
+		&[name^="toggle"] {
+			display: grid;
+			place-items: center;
+			inline-size: 1.75rem;
+			block-size: 1.75rem;
+			align-self: center;
+			padding: 0;
+			border-color: transparent;
+			background: transparent;
+			color: var(--colour-text-dim);
+
+			&:hover {
+				background: var(--colour-hover);
+				color: var(--colour-text);
+			}
+		}
 	}
 
 	& [name="toggle-left"] {
@@ -54,10 +73,19 @@ header {
 		grid-column: 3;
 	}
 
+	:host(:not([data-hide-left])) &:has([name="toggle-left"]) {
+		border-inline-end: 1px solid var(--colour-border);
+	}
+
+	:host(:not([data-hide-right])) &:has([name="toggle-right"]) {
+		border-inline-start: 1px solid var(--colour-border);
+	}
+
 	:host([data-hide-left]) &:has([name="toggle-left"]),
 	:host([data-hide-right]) &:has([name="toggle-right"]) {
 		grid-column: 2;
 		padding: var(--space-s);
+		background: transparent;
 	}
 
 	:host([data-hide-left]) &:has([name="toggle-left"]) {
@@ -76,12 +104,27 @@ output {
 	max-inline-size: max(10rem, calc(50vw - var(--left) - 5.5rem));
 	padding: var(--space-m);
 	pointer-events: none;
+
+	&:not(:empty) {
+		margin: var(--space-s);
+		padding: var(--space-s) var(--space-m);
+		border: 1px solid var(--colour-border);
+		border-radius: var(--radius-m);
+		background: var(--colour-surface-raised);
+		box-shadow: var(--shadow-overlay);
+	}
 }
 
 label {
 	display: grid;
-	gap: 0.2rem;
-	font-size: 0.85rem;
+	gap: 0.3rem;
+	font-size: var(--font-size-s);
+	color: var(--colour-text-dim);
+
+	& input,
+	& select {
+		font-size: var(--font-size-m);
+	}
 }
 
 nav,
@@ -91,38 +134,43 @@ aside {
 	gap: var(--space-l);
 	align-content: start;
 	overflow: auto;
+	scrollbar-width: thin;
 	padding: var(--space-s) var(--space-m) 5rem;
+}
+
+nav {
+	border-inline-end: 1px solid var(--colour-border);
 }
 
 aside {
 	grid-column: 3;
+	border-inline-start: 1px solid var(--colour-border);
 
 	& [role="group"] {
 		display: flex;
+		gap: 2px;
+		padding: 3px;
+		border-radius: var(--radius-pill);
+		background: var(--colour-surface-raised);
 
 		& button {
 			flex: 1;
-		}
+			border-color: transparent;
+			border-radius: var(--radius-pill);
 
-		& button[aria-pressed="true"] {
-			border-color: var(--colour-accent);
-			background: var(--colour-accent);
-			color: #ffffff;
+			&:not([aria-pressed="true"]) {
+				color: var(--colour-text-dim);
+			}
 		}
 	}
 }
 
 fieldset {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: var(--space-s);
 	margin: 0;
 	padding: 0;
 	border: 0;
-
-	& label:has(input, [name="brand"]) {
-		grid-column: 1 / -1;
-	}
 }
 
 creative-board {

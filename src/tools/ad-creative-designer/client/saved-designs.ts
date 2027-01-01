@@ -4,6 +4,7 @@ import { platforms } from "./platforms.js";
 
 const moreIcon = "M12 5h.01M12 12h.01M12 19h.01";
 const noBrand = "none";
+const storageKey = "ad-creative-designer-open-brand";
 
 const savedTime = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
@@ -46,7 +47,10 @@ export class SavedDesigns extends HTMLElement {
 	constructor() {
 		super();
 		this.#find.addEventListener("input", () => this.#render());
-		this.#brand.addEventListener("change", () => this.#render());
+		this.#brand.addEventListener("change", () => {
+			localStorage.setItem(storageKey, this.#brand.value);
+			this.#render();
+		});
 		find(this.#root, '[name="close"]').addEventListener("click", () =>
 			this.close(),
 		);
@@ -63,7 +67,8 @@ export class SavedDesigns extends HTMLElement {
 		if (this.#dialog.open) return;
 		this.fail("");
 		this.#find.value = "";
-		this.#brand.value = "";
+		this.#brand.value = localStorage.getItem(storageKey) ?? "";
+		if (this.#brand.selectedIndex < 0) this.#brand.value = "";
 		this.#render();
 		this.#dialog.showModal();
 		this.#find.focus();
@@ -184,7 +189,7 @@ export class SavedDesigns extends HTMLElement {
 	}
 
 	#item(design: DesignSummary): HTMLLIElement {
-		const { id, title, description, brandName, platform, ratio } = design;
+		const { id, title, description, brandName } = design;
 		const send = (name: string) => () => {
 			this.#opens.get(id)?.focus();
 			this.fail("");
@@ -201,7 +206,13 @@ export class SavedDesigns extends HTMLElement {
 			"small",
 			[
 				brandName,
-				`${platforms[platform].label} ${ratio}`,
+				[
+					...new Set(
+						design.creatives.map(
+							({ platform, ratio }) => `${platforms[platform].label} ${ratio}`,
+						),
+					),
+				].join(", "),
 				`${count} creative${count === 1 ? "" : "s"}`,
 				"",
 			]

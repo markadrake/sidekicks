@@ -78,14 +78,15 @@ async function save(ratio = "1.91:1", secondRatio = "1:1") {
 	const { body } = await call("designs", {
 		title: "Été: Launch!",
 		description: "",
-		platform: "linkedin",
-		ratio,
 		images: [
 			{
+				platform: "linkedin",
+				ratio,
 				background,
 				layers: [text("a", "headline", "Hello"), photo(imageId)],
 			},
 			{
+				platform: "linkedin",
 				background,
 				ratio: secondRatio,
 				layers: [text("b", "headline", "Again")],
@@ -96,14 +97,18 @@ async function save(ratio = "1.91:1", secondRatio = "1:1") {
 }
 
 test("placeholders are listed once each, in order", () => {
-	const background = { kind: "solid" as const, color: "#000000" };
+	const creative = {
+		platform: "x" as const,
+		ratio: "4:5" as const,
+		background: { kind: "solid" as const, color: "#000000" },
+	};
 	assert.deepEqual(
 		placeholdersOf([
 			{
-				background,
+				...creative,
 				layers: [text("deep", "caption", "Deep"), photo("0".repeat(64))],
 			},
-			{ background, layers: [text("a", "caption", "Later")] },
+			{ ...creative, layers: [text("a", "caption", "Later")] },
 		]),
 		[
 			{ name: "caption", kind: "text", current: "Deep" },
@@ -140,9 +145,14 @@ test("a layer's description is kept and listed with its placeholder", async () =
 		await call("designs", {
 			title: "Described",
 			description: "",
-			platform: "x",
-			ratio: "4:5",
-			images: [{ background: { kind: "solid", color: "#ffffff" }, layers }],
+			images: [
+				{
+					platform: "x",
+					ratio: "4:5",
+					background: { kind: "solid", color: "#ffffff" },
+					layers,
+				},
+			],
 		})
 	).body;
 	const { body } = await call("designs/get", { id });
@@ -227,7 +237,7 @@ test("finished images are written", {
 	}
 });
 
-test("a ratio the new platform lacks falls back to the design's ratio", {
+test("a ratio the new platform lacks falls back to 4:5", {
 	skip: !findBrowser() && "no browser is installed",
 	timeout: 60_000,
 }, async () => {
@@ -240,7 +250,7 @@ test("a ratio the new platform lacks falls back to the design's ratio", {
 		),
 		[
 			[4096, 2304],
-			[4096, 2304],
+			[3276, 4095],
 		],
 	);
 });
@@ -333,9 +343,14 @@ test("boxes and image effects show in the finished image", {
 		await call("designs", {
 			title: "Boxes",
 			description: "",
-			platform: "linkedin",
-			ratio: "1:1",
-			images: [{ background: solid("#102040"), layers }],
+			images: [
+				{
+					platform: "linkedin",
+					ratio: "1:1",
+					background: solid("#102040"),
+					layers,
+				},
+			],
 		})
 	).body;
 	const reply = await call("generate", { id, values: [] });
@@ -467,10 +482,13 @@ async function drawnWith(extra: object, replacement?: string) {
 		await call("designs", {
 			title: "Fit",
 			description: "",
-			platform: "linkedin",
-			ratio: "1:1",
 			images: [
-				{ background: { kind: "solid", color: "#102040" }, layers: [layer] },
+				{
+					platform: "linkedin",
+					ratio: "1:1",
+					background: { kind: "solid", color: "#102040" },
+					layers: [layer],
+				},
 			],
 		})
 	).body;
@@ -542,8 +560,18 @@ test("one creative can be created by its name", {
 	assert.deepEqual(
 		designs.find((found: { id: string }) => found.id === id).creatives,
 		[
-			{ name: "Creative 1", placeholders: ["headline", "photo"] },
-			{ name: "Cover", placeholders: ["headline"] },
+			{
+				name: "Creative 1",
+				platform: "linkedin",
+				ratio: "1.91:1",
+				placeholders: ["headline", "photo"],
+			},
+			{
+				name: "Cover",
+				platform: "linkedin",
+				ratio: "1:1",
+				placeholders: ["headline"],
+			},
 		],
 	);
 	const all = await call("generate", { id, values: [] });
@@ -565,4 +593,67 @@ test("one creative can be created by its name", {
 		none.body.error,
 		'The design has no creative named "Back". It has: Creative 1, Cover',
 	);
+});
+
+const sizesOf = (images: { width: number; height: number }[]) =>
+	images.map(({ width, height }) => `${width}x${height}`);
+
+test("creatives on different platforms keep their own sizes, and overrides apply to all", {
+	skip: !findBrowser() && "no browser is installed",
+	timeout: 60_000,
+}, async () => {
+	const background = { kind: "solid", color: "#102040" };
+	const images = [
+		{ platform: "x", ratio: "4:5", background, layers: [] },
+		{ platform: "linkedin", ratio: "1.91:1", background, layers: [] },
+	];
+	const saved = await call("designs", {
+		title: "Mixed",
+		description: "",
+		images,
+	});
+	assert.equal(saved.status, 200, saved.body.error);
+	const { id } = saved.body;
+	assert.deepEqual((await call("designs/get", { id })).body, {
+		id,
+		title: "Mixed",
+		description: "",
+		images,
+	});
+	const { designs } = await (
+		await fetch(`${base}/api/ad-creative-designer/designs`)
+	).json();
+	const listed = designs.find((found: { id: string }) => found.id === id);
+	assert.equal(Object.hasOwn(listed, "platform"), false);
+	assert.equal(Object.hasOwn(listed, "ratio"), false);
+	assert.deepEqual(
+		listed.creatives.map(
+			({ platform, ratio }: { platform: string; ratio: string }) =>
+				`${platform} ${ratio}`,
+		),
+		["x 4:5", "linkedin 1.91:1"],
+	);
+	for (const [overrides, sizes] of [
+		[{}, ["3276x4095", "1200x627"]],
+		[{ platform: "linkedin" }, ["2160x2700", "1200x627"]],
+		[{ ratio: "1:1" }, ["4096x4096", "2160x2160"]],
+		[{ platform: "x", ratio: "16:9" }, ["4096x2304", "4096x2304"]],
+	] as const) {
+		const reply = await call("generate", { id, values: [], ...overrides });
+		assert.equal(reply.status, 200, reply.body.error);
+		assert.deepEqual(sizesOf(reply.body.images), sizes);
+	}
+	const refused = await call("generate", { id, values: [], ratio: "1.91:1" });
+	assert.equal(refused.status, 400);
+	assert.equal(
+		refused.body.error,
+		'X has no 1.91:1 ratio, so creative "Creative 1" cannot use it',
+	);
+	const one = await call("generate", {
+		id,
+		values: [],
+		creative: "Creative 2",
+		ratio: "1.91:1",
+	});
+	assert.deepEqual(sizesOf(one.body.images), ["1200x627"]);
 });

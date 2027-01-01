@@ -83,10 +83,10 @@ async function inked(
 		await call("designs", {
 			title: "Shade",
 			description: "",
-			platform: "linkedin",
-			ratio: "1:1",
 			images: [
 				{
+					platform: "linkedin",
+					ratio: "1:1",
 					background: { kind: "solid", color: "#102040" },
 					layers: [{ ...layer, placeholder: "words" }],
 				},

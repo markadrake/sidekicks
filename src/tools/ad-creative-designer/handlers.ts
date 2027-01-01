@@ -2,18 +2,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { database } from "../../server/database.ts";
 import { type HandlersFor, HttpError } from "../../server/tool.ts";
 import { deleteBrand, hasBrand, listBrands, saveBrand } from "./brands.ts";
+import { platforms } from "./client/platforms.ts";
+import { everyLayer, isGroup } from "./client/group.ts";
 import { getFont, listFonts } from "./fonts.ts";
-import { creativesOf, generate, placeholdersOf } from "./generate.ts";
+import { creativesOf, generate, nameOf, placeholdersOf } from "./generate.ts";
 import type { components, operations } from "./generated/api.d.ts";
 import { iconSvg, searchIcons } from "./icons.ts";
 import { getPalette, savePalette } from "./palette.ts";
 import { getTypeStyles, saveTypeStyles } from "./type-styles.ts";
 
 type Schemas = components["schemas"];
-type Content = Pick<
-	Schemas["Design"],
-	"platform" | "ratio" | "images" | "brand" | "folder"
->;
+type Content = Pick<Schemas["Design"], "images" | "brand" | "folder">;
 
 database.exec(`
 	CREATE TABLE IF NOT EXISTS ad_creative_designer_designs (
@@ -65,22 +64,33 @@ const removeBrandFromDesigns = database.prepare(`
 	WHERE json_extract(content, '$.brand') = ?
 `);
 
-async function checkContent({
-	platform,
-	ratio,
-	images,
-	brand,
-}: Content): Promise<void> {
+async function checkContent({ images, brand }: Content): Promise<void> {
 	if (brand !== undefined && !hasBrand(brand))
 		throw new HttpError(400, `Brand ${brand} does not exist`);
-	const ratios = [ratio, ...images.map((image) => image.ratio)];
-	if (platform === "x" && ratios.includes("1.91:1"))
-		throw new HttpError(400, "The 1.91:1 ratio is only for linkedin");
-	for (const image of images) {
-		const layers = image.layers;
+	for (const [index, image] of images.entries()) {
+		const { platform, ratio } = image;
+		if (!platforms[platform].sizes[ratio])
+			throw new HttpError(
+				400,
+				`Creative "${nameOf(image, index)}": the ${ratio} ratio is only for linkedin, and this creative is on ${platform}`,
+			);
+		const layers = everyLayer(image.layers);
 		if (new Set(layers.map((layer) => layer.id)).size !== layers.length)
-			throw new HttpError(400, "Layer ids must be unique within an image");
+			throw new HttpError(
+				400,
+				"Layer ids must be unique within an image, including the layers inside groups",
+			);
 		for (const layer of layers) {
+			if (isGroup(layer) && layer.direction === "horizontal") {
+				const narrow = layer.children.find(
+					(child) => child.width === undefined,
+				);
+				if (narrow)
+					throw new HttpError(
+						400,
+						`Layer "${narrow.id}" needs a width: it is in the horizontal group "${layer.id}", and only a vertical group gives its children one`,
+					);
+			}
 			if (layer.kind === "icon")
 				await iconSvg(layer).catch((cause: unknown) => {
 					throw cause instanceof HttpError
@@ -139,15 +149,13 @@ export const handlers: HandlersFor<operations> = {
 			listBrands().brands.map(({ id, name }) => [id, name]),
 		);
 		const designs = selectDesigns.all().map((row) => {
-			const { platform, ratio, images, brand, folder } = JSON.parse(
+			const { images, brand, folder } = JSON.parse(
 				String(row.content),
 			) as Content;
 			return {
 				id: String(row.id),
 				title: String(row.title),
 				description: String(row.description),
-				platform,
-				ratio,
 				savedAt: String(row.saved_at),
 				placeholders: placeholdersOf(images),
 				creatives: creativesOf(images),
